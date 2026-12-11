@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Taper: pitch</title>
+<style>
+  @page { size: 1280px 720px; margin: 0; }
+  :root { --paper:#f5f2eb; --card:#fffdf8; --ink:#1d1b18; --muted:#6d675d; --line:#ddd6c8; --accent:#b5461b; --ok:#2f6b3a;
+          --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif; --mono:ui-monospace,"SF Mono",Menlo,monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #ccc; font: 22px/1.45 system-ui, sans-serif; color: var(--ink); }
+  section { width: 1280px; height: 720px; background: var(--paper); padding: 64px 80px; position: relative; overflow: hidden; page-break-after: always; break-after: page; margin: 0 auto 24px; }
+  @media print { body { background: none; } section { margin: 0; } }
+  h1 { font: 600 88px/1 var(--serif); margin: 0 0 18px; letter-spacing: -1px; }
+  h2 { font: 600 46px/1.1 var(--serif); margin: 0 0 30px; max-width: 1000px; }
+  .kicker { font: 600 15px var(--mono); letter-spacing: 2px; text-transform: uppercase; color: var(--accent); margin-bottom: 14px; }
+  .lede { font-size: 30px; color: var(--muted); max-width: 900px; }
+  .foot { position: absolute; left: 80px; right: 80px; bottom: 34px; display: flex; justify-content: space-between; font: 14px var(--mono); color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; }
+  .cols3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 28px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 24px 28px; }
+  .card h3 { font: 600 26px var(--serif); margin: 0 0 10px; }
+  .card p { margin: 0; color: var(--muted); font-size: 20px; }
+  .bad { color: var(--accent); }
+  .num { font: 600 50px/1 var(--mono); }
+  .num small { display: block; font: 18px/1.4 system-ui, sans-serif; color: var(--muted); margin-top: 8px; }
+  .tight th, .tight td { padding: 7px 12px; }
+  .stack .card { padding: 18px 24px; margin-bottom: 14px; }
+  table { border-collapse: collapse; width: 100%; font-size: 19px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font: 600 14px var(--mono); text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
+  td code, .mono { font-family: var(--mono); font-size: 16px; }
+  .flow { display: flex; gap: 14px; align-items: stretch; margin-top: 10px; }
+  .flow .card { flex: 1; padding: 20px; }
+  .flow .card h3 { font-size: 22px; }
+  .flow .card p { font-size: 17px; }
+  .arrow { align-self: center; font: 600 30px var(--mono); color: var(--accent); }
+  ul { margin: 0; padding-left: 26px; }
+  li { margin-bottom: 10px; }
+  .note { font-size: 16px; color: var(--muted); margin-top: 18px; }
+</style>
+</head>
+<body>
+
+<section>
+  <div class="kicker">Cardano DevX Hackathon 2026</div>
+  <h1>Taper</h1>
+  <p class="lede">The price falls until buyers step in. Every purchase vests, and so does the raise.</p>
+  <svg width="1120" height="250" viewBox="0 0 1120 250" style="margin-top:40px" aria-hidden="true">
+    <line x1="0" y1="232" x2="1120" y2="232" stroke="#ddd6c8" stroke-width="2"/>
+    <line x1="10" y1="20" x2="1110" y2="215" stroke="#b5461b" stroke-width="4"/>
+    <line x1="10" y1="20" x2="430" y2="94" stroke="#1d1b18" stroke-width="5"/>
+    <circle cx="300" cy="71" r="9" fill="#1d1b18"/><circle cx="430" cy="94" r="9" fill="#1d1b18"/>
+    <text x="300" y="52" font-family="ui-monospace,Menlo" font-size="18" fill="#6d675d" text-anchor="middle">bought at 9.38</text>
+    <text x="420" y="130" font-family="ui-monospace,Menlo" font-size="18" fill="#6d675d" text-anchor="end">later, at 7.85 (preprod)</text>
+  </svg>
+  <div class="foot"><span>github.com/fexx301/cardano-devx-2026</span><span>live on preprod</span></div>
+</section>
+
+<section>
+  <div class="kicker">The problem</div>
+  <h2>Launching a token forces two bad choices.</h2>
+  <div class="cols">
+    <div class="card">
+      <h3>Guess the price</h3>
+      <p>A fixed-price sale makes the team pick a number. <span class="bad">Too low</span> and bots take the supply in the first block, then sell to the community. <span class="bad">Too high</span> and the sale stalls.</p>
+    </div>
+    <div class="card">
+      <h3>Trust the vesting</h3>
+      <p>Vesting is usually a promise. ContractsLibrary's own docs say nothing on-chain checks a lock someone else creates: a launchpad can lock buyers' tokens for the wrong person, on a shorter schedule, or not at all. <span class="bad">The raise usually lands liquid</span> in a wallet the team can spend the same day.</p>
+    </div>
+  </div>
+  <div class="foot"><span>Taper</span><span>2</span></div>
+</section>
+
+<section>
+  <div class="kicker">The product</div>
+  <h2>A falling-price sale where the validator checks every lock it creates.</h2>
+  <div class="flow">
+    <div class="card"><h3>Create</h3><p>Seller locks the supply and the terms: price curve, buyers' vesting, raise vesting. The fee is read from an on-chain Settings instance and capped at 5%.</p></div>
+    <div class="arrow">→</div>
+    <div class="card"><h3>Buy</h3><p>Pay the curve price for any number of lots. The tokens go straight into a vesting lock for the buyer, with the advertised schedule.</p></div>
+    <div class="arrow">→</div>
+    <div class="card"><h3>Settle</h3><p>After the end or a sell-out, anyone settles. The raise goes into a vesting lock that streams to the seller; the fee and unsold tokens go where the datum says.</p></div>
+    <div class="arrow">→</div>
+    <div class="card"><h3>Claim</h3><p>Buyers and seller claim as their locks vest, with the library's standard claim.</p></div>
+  </div>
+  <p class="note">Each buyer pays the price at their own transaction (pay-as-bid). The price only falls, and the ledger refuses a validity start in the future, so a buyer can overpay but never underpay.</p>
+  <div class="foot"><span>Taper</span><span>3</span></div>
+</section>
+
+<section>
+  <div class="kicker">Security</div>
+  <h2>Refusals are the product.</h2>
+  <div class="cols">
+    <table class="tight">
+      <tr><th>Attack</th><th>Result</th></tr>
+      <tr><td>Underpay by one lovelace</td><td>refused</td></tr>
+      <tr><td>Lock the buyer's tokens for someone else</td><td>refused</td></tr>
+      <tr><td>Hand over tokens unlocked</td><td>refused</td></tr>
+      <tr><td>Two auctions satisfied by one lock</td><td>refused</td></tr>
+      <tr><td>Settle early to dump unsold supply</td><td>refused</td></tr>
+      <tr><td>Pay the raise to the settler, or unlocked</td><td>refused</td></tr>
+      <tr><td>Fee above 5%, or not the Settings fee</td><td>refused</td></tr>
+    </table>
+    <div class="stack">
+      <div class="card"><div class="num">24 <small>Aiken refusal tests, plus 2 property tests on the price curve</small></div></div>
+      <div class="card"><div class="num">7 <small>attacks re-run on a live devnet; each fails in script evaluation while the honest transaction passes</small></div></div>
+      <div class="card"><p>Mutation check: deleting the one-auction-per-transaction rule makes exactly the two double-satisfaction tests fail.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>Taper</span><span>4</span></div>
+</section>
+
+<section>
+  <div class="kicker">Completion</div>
+  <h2>A full sale on preprod, end to end.</h2>
+  <table>
+    <tr><th>Step</th><th>What happened</th><th>Transaction</th></tr>
+    <tr><td>Create</td><td>10 lots of 1,000 TAPER, 10 ada falling to 2 ada over 15 minutes, 2% fee from Settings</td><td class="mono">119bdb16…deca</td></tr>
+    <tr><td>Buy</td><td>3 lots at 9.383512 ada; 3,000 TAPER locked for the buyer</td><td class="mono">3c6cb105…39bf</td></tr>
+    <tr><td>Buy</td><td>2 lots, later and cheaper, at 7.854623 ada</td><td class="mono">dccade65…4ebf</td></tr>
+    <tr><td>Settle</td><td>sent by the buyer: 42.982587 ada locked for the seller, 0.877195 ada fee</td><td class="mono">270f0d8f…cffd</td></tr>
+    <tr><td>Claim</td><td>buyer claims 5,000 TAPER; seller claims the raise</td><td class="mono">95e528ed…, 24057fed…, 3a43b2b7…</td></tr>
+  </table>
+  <p class="note">A second auction stays open until 20 Dec for anyone to try from the web app. <code>just build</code>, <code>just test</code> (including a devnet run) and <code>just frontend</code> all work from a fresh clone.</p>
+  <div class="foot"><span>Taper</span><span>5</span></div>
+</section>
+
+<section>
+  <div class="kicker">Built on ContractsLibrary</div>
+  <h2>The library pieces carry the weight.</h2>
+  <table>
+    <tr><th>Library piece</th><th>Taper uses it to</th><th>Without it</th></tr>
+    <tr><td>Linear vesting</td><td>check the exact buyer lock at Buy and the raise lock at Settle; claim both</td><td>a new, unaudited lock contract for buyers to trust</td></tr>
+    <tr><td>Settings</td><td>read the protocol fee at Create; launch the instance</td><td>a hard-coded fee, or a datum a seller could fake</td></tr>
+    <tr><td>DAO utilities</td><td>derive the one-shot auction NFT name from a spent UTxO</td><td>NFT naming reimplemented</td></tr>
+    <tr><td>MeshJS bindings</td><td>build locks, claims and the Settings launch off-chain</td><td>hand-built encodings that drift from the contracts</td></tr>
+  </table>
+  <p class="note">Auctions are listed as unbuilt on the library's own tracker. Taper builds one from the library's own pieces.</p>
+  <div class="foot"><span>Taper</span><span>6</span></div>
+</section>
+
+<section>
+  <div class="kicker">Business model</div>
+  <h2>A fee on every completed sale.</h2>
+  <div class="cols3">
+    <div class="card"><h3>Who pays</h3><p>The seller, out of the raise at settlement. Listing costs nothing upfront, and a sale with no buyers pays no fee.</p></div>
+    <div class="card"><h3>How much</h3><p>Set in the Settings instance: 2% on preprod, capped at 5% by the validator, and fixed per auction at creation, so changing it never touches a live sale.</p></div>
+    <div class="card"><h3>Who else earns</h3><p>Any launchpad can run its own Settings instance with its own fee address and integrate Taper as its sale engine.</p></div>
+  </div>
+  <table class="tight" style="margin-top:22px">
+    <tr><th>Annual volume raised through Taper (illustrative)</th><th>Protocol revenue at 2%</th></tr>
+    <tr><td>1M ada</td><td class="mono">20,000 ada</td></tr>
+    <tr><td>10M ada</td><td class="mono">200,000 ada</td></tr>
+    <tr><td>50M ada</td><td class="mono">1,000,000 ada</td></tr>
+  </table>
+  <div class="foot"><span>Taper</span><span>7</span></div>
+</section>
+
+<section>
+  <div class="kicker">Go to market and roadmap</div>
+  <h2>Start with sales that need fair pricing and real vesting.</h2>
+  <div class="cols">
+    <div class="card">
+      <h3>First users</h3>
+      <ul>
+        <li>Projects launching a token that want price discovery without a bot rush</li>
+        <li>DAOs selling treasury tokens for ada, with buyers' vesting enforced</li>
+        <li>Launchpads that want a sale engine with verifiable locks</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Next</h3>
+      <ul>
+        <li>Parallel lots, so buys stop queuing behind one UTxO</li>
+        <li>Optional uniform-price mode with refunds</li>
+        <li>CIP-113 programmable tokens</li>
+        <li>External audit, then mainnet</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Taper</span><span>8</span></div>
+</section>
+
+<section>
+  <div class="kicker">Team</div>
+  <h2>fexx301, solo builder.</h2>
+  <p class="lede">Taper: the price falls until buyers step in, and the validator makes sure every token and every ada vests as promised.</p>
+  <p class="note" style="font-size:20px; margin-top:40px">Code, specification and preprod record: <span class="mono">github.com/fexx301/cardano-devx-2026</span></p>
+  <div class="foot"><span>Taper</span><span>9</span></div>
+</section>
+
+</body>
+</html>

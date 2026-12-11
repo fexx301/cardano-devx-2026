@@ -183,6 +183,7 @@ in the Settings instance (200 bps on preprod) and capped at 500 bps by the
 validator. Sellers pay it out of proceeds, so listing costs nothing upfront.
 At 2%, every 1M ada raised through Taper earns the protocol 20,000 ada. The fee
 is fixed per auction at creation, so changing it never touches live sales.
+Pitch deck: [`pitch/taper-pitch.pdf`](pitch/taper-pitch.pdf) (source: [`pitch/pitch.html`](pitch/pitch.html)).
 
 ## Repository
 
