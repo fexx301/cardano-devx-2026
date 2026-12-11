@@ -21,5 +21,7 @@ against: if the code and the spec disagree, one of them is wrong.
 
 ## Documents
 
-- [`giftcard.md`](giftcard.md): the gift-card example protocol shipped with the
-  generated project. Replace it with your own protocol's spec.
+- [`taper.md`](taper.md): Taper, descending-price token sales where both the
+  buyers' tokens and the seller's raise vest.
+- [`giftcard.md`](giftcard.md): the gift-card example shipped with the
+  generated project (removed once Taper's off-chain code replaces it).
