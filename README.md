@@ -60,7 +60,7 @@ A complete sale on preprod (10 lots of 1,000 TAPER, 10 ada falling to 2 ada over
 | Buyer claims both vested locks, 5,000 TAPER (library `claimParts`) | [`95e528ed…ff70`](https://preprod.cardanoscan.io/transaction/95e528ed6d930bcaa30c08043371686c7bea122523ee424b4b45797699edff70), [`24057fed…7555`](https://preprod.cardanoscan.io/transaction/24057fed4d8bc25e4da73f919ed8d1ee338602de37220cee85f5cb23615c7555) |
 | Seller claims the vested raise, 42.982587 ada (library `claimParts`) | [`3a43b2b7…cbcc`](https://preprod.cardanoscan.io/transaction/3a43b2b7edeeb976866848490ec76560413deaee24ffe70d40e3ea808929cbcc) |
 
-A second auction is open until 20 Dec 2026 12:00 UTC so you can buy into it
+A second auction is open until about 12:00 UTC on 20 Dec 2026 so you can buy into it
 from the frontend: 100 lots of 1,000 TAPER, 50 ada falling to 5 ada, tokens
 vest over 7 days and the raise over 30 days
 ([create tx](https://preprod.cardanoscan.io/transaction/80c4c6b91bf86ff49329f45089bffef2aa7b8f10b33db73601d092a2ed398d12)).

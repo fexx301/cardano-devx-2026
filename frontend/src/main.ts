@@ -27,11 +27,8 @@ const records = import.meta.glob("../../deployments/*.json", { eager: true, impo
 const dep: Deployment | undefined = records[`../../deployments/${network}.json`];
 
 const blockfrost = (import.meta.env.VITE_BLOCKFROST || "").trim();
-const koiosToken = (import.meta.env.VITE_KOIOS_TOKEN || "").trim();
-const provider = blockfrost
-  ? new BlockfrostProvider(blockfrost)
-  : // Without a token, pass none at all: Mesh sends "Bearer <token>" for any string (even ""), which Koios rejects.
-    new KoiosProvider(network, (koiosToken || undefined) as string);
+// Without a Blockfrost key, Koios through the dev server's /koios proxy (see vite.config.ts).
+const provider = blockfrost ? new BlockfrostProvider(blockfrost) : new KoiosProvider(`${location.origin}/koios`);
 const builder = new TxBuilder({ network, provider });
 
 const explorer = (hash: string) => `https://${network}.cardanoscan.io/transaction/${hash}`;
