@@ -92,8 +92,9 @@ just frontend   # the web app on http://localhost:5173, against preprod
 test ada from the [faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
 It reads the chain through Koios's public API by default, which needs no key.
 To use your own provider, copy [`frontend/.env.example`](frontend/.env.example)
-to `frontend/.env.local` and set `BLOCKFROST` (a Blockfrost preprod project id,
-or a Demeter Blockfrost-compatible URL) or `KOIOS_TOKEN`. The dev server
+to `frontend/.env.local` and set `BLOCKFROST` to a Demeter Blockfrost-compatible
+URL (or a Blockfrost preprod project id, until Blockfrost closes preprod on
+30 December 2026), or set `KOIOS_TOKEN`. The dev server
 forwards the page's chain requests and adds the key itself, so no key is
 sent to the browser.
 
