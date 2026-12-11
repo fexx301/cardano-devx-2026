@@ -60,8 +60,8 @@ A complete sale on preprod (10 lots of 1,000 TAPER, 10 ada falling to 2 ada over
 | Buyer claims both vested locks, 5,000 TAPER (library `claimParts`) | [`95e528ed…ff70`](https://preprod.cardanoscan.io/transaction/95e528ed6d930bcaa30c08043371686c7bea122523ee424b4b45797699edff70), [`24057fed…7555`](https://preprod.cardanoscan.io/transaction/24057fed4d8bc25e4da73f919ed8d1ee338602de37220cee85f5cb23615c7555) |
 | Seller claims the vested raise, 42.982587 ada (library `claimParts`) | [`3a43b2b7…cbcc`](https://preprod.cardanoscan.io/transaction/3a43b2b7edeeb976866848490ec76560413deaee24ffe70d40e3ea808929cbcc) |
 
-The web app ran the same lifecycle on preprod from its own buttons, with the
-session's test wallet attached to the page as `window.cardano`: start an
+The web app ran the same lifecycle on preprod from its own buttons, with a
+test wallet (the CLI's buyer key) attached to the page as `window.cardano`: start an
 auction ([`aade254d…422c`](https://preprod.cardanoscan.io/transaction/aade254de907a540c46a8f4c0638fa5c6f3131b63b9b3d51af40bf64e1e0422c)),
 buy 2 lots ([`756256e0…4ccc`](https://preprod.cardanoscan.io/transaction/756256e0da42e8bd98f83941233588b9b900dc766edcac8d6e16ab4891314ccc)),
 settle ([`3307b70d…1a64`](https://preprod.cardanoscan.io/transaction/3307b70d42f80e3469a28aa14591ef86a05ca112e994cdcb98a65d3923b81a64))
