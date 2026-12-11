@@ -1,15 +1,19 @@
 import { existsSync } from "node:fs";
 
 import { config as loadDotenv } from "dotenv";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   BlockfrostProvider,
   customNetwork,
+  KoiosProvider,
   MeshWallet,
   NetworkInput,
+  TxBuilder,
   YaciProvider,
 } from "@meshsdk/core";
 
-import { GiftCardContract } from "./contract.js";
+import type { Deployment } from "./taper.js";
 
 // Node-only helpers: reading configuration from the environment and wiring up a
 // provider + wallet. Importing this in a browser bundle would pull in `node:fs`
@@ -30,15 +34,18 @@ const demeterUrl = (network: Network, apiKey: string) =>
 //   • INDEXER_URL set → a local devnet is up (e.g. Yaci DevKit). Use a
 //     YaciProvider against its Blockfrost-compatible API; no API key is
 //     needed, and the devnet's faucet (YACI_ADMIN_URL) can fund wallets.
-//   • INDEXER_URL absent → Demeter's Blockfrost-compatible API, which needs
-//     DEMETER_API_KEY.
-export type ChainProvider = BlockfrostProvider | YaciProvider;
+//   • INDEXER_URL absent → a public network through, in order of preference,
+//     DEMETER_API_KEY (Demeter's Blockfrost-compatible API),
+//     BLOCKFROST_PROJECT_ID (Blockfrost), or Koios (keyless; KOIOS_TOKEN optional).
+export type ChainProvider = BlockfrostProvider | YaciProvider | KoiosProvider;
 
 export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
-  | { kind: "blockfrost"; url: string };
+  | { kind: "blockfrost"; url: string }
+  | { kind: "blockfrost-key"; projectId: string }
+  | { kind: "koios"; network: Network; token?: string };
 
-export type GiftCardEnv = {
+export type TaperEnv = {
   network: Network;
   networkId: 0 | 1;
   provider: ProviderConfig;
@@ -46,7 +53,7 @@ export type GiftCardEnv = {
 };
 
 export type EnvResult =
-  | { ok: true; env: GiftCardEnv }
+  | { ok: true; env: TaperEnv }
   | { ok: false; missing: string[] };
 
 /**
@@ -81,12 +88,12 @@ export function loadEnv(
     const adminUrl = (process.env.YACI_ADMIN_URL ?? "").trim();
     provider = { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
   } else {
-    const apiKey = (process.env.DEMETER_API_KEY ?? "").trim();
-    if (!apiKey) missing.push("DEMETER_API_KEY (or start a local devnet: INDEXER_URL)");
-    provider = {
-      kind: "blockfrost",
-      url: demeterUrl(network in NETWORK_IDS ? network : "preview", apiKey),
-    };
+    const demeter = (process.env.DEMETER_API_KEY ?? "").trim();
+    const blockfrost = (process.env.BLOCKFROST_PROJECT_ID ?? "").trim();
+    const net = network in NETWORK_IDS ? network : "preview";
+    if (demeter) provider = { kind: "blockfrost", url: demeterUrl(net, demeter) };
+    else if (blockfrost) provider = { kind: "blockfrost-key", projectId: blockfrost };
+    else provider = { kind: "koios", network: net, token: (process.env.KOIOS_TOKEN ?? "").trim() || undefined };
   }
 
   // A signing wallet is needed in both modes.
@@ -112,6 +119,11 @@ export function createProvider(config: ProviderConfig): ChainProvider {
       ? new YaciProvider(config.url, config.adminUrl)
       : new YaciProvider(config.url);
   }
+  if (config.kind === "blockfrost-key") return new BlockfrostProvider(config.projectId);
+  if (config.kind === "koios") {
+    const net = config.network === "mainnet" ? "api" : config.network;
+    return config.token ? new KoiosProvider(net, config.token) : new KoiosProvider(`https://${net}.koios.rest/api/v1`);
+  }
   // A URL (not a project id) selects Mesh's custom-endpoint mode.
   return new BlockfrostProvider(config.url);
 }
@@ -124,7 +136,7 @@ export function createProvider(config: ProviderConfig): ChainProvider {
  * the latest block's time and slot.
  */
 export async function resolveNetwork(
-  env: GiftCardEnv,
+  env: TaperEnv,
   provider: ChainProvider,
 ): Promise<NetworkInput> {
   if (env.provider.kind !== "yaci") return env.network;
@@ -156,24 +168,18 @@ export async function resolveNetwork(
 }
 
 /**
- * Wire up a provider (Yaci devnet or Demeter, per the environment), a
- * mnemonic-backed MeshWallet, and a GiftCardContract. The contract uses the
- * blueprint bundled at build time. The wallet is initialized and ready to use.
- * Backend convenience; a frontend passes its CIP-30 wallet API and constructs
- * GiftCardContract directly.
+ * Wire up a provider, a mnemonic-backed MeshWallet and a TxBuilder from the
+ * environment. Backend convenience; a frontend uses its CIP-30 wallet instead.
  */
-export async function createGiftCardContractFromEnv(options: {
-  env: GiftCardEnv;
-}): Promise<{
-  contract: GiftCardContract;
+export async function createContextFromEnv(env: TaperEnv): Promise<{
   wallet: MeshWallet;
   provider: ChainProvider;
+  network: NetworkInput;
+  builder: TxBuilder;
 }> {
-  const { env } = options;
-  // The wallet and the contract share this one provider object on purpose:
-  // MeshWallet reads its UTxOs through the provider's shared cache (kept for
-  // 10 s), and each transaction's submit() clears that cache, so the next
-  // build sees the UTxOs the last one spent as gone.
+  // The wallet and the builder share one provider object on purpose: MeshWallet
+  // reads its UTxOs through the provider's shared cache, and each submit
+  // clears it, so the next build sees the UTxOs the last one spent as gone.
   const provider = createProvider(env.provider);
   const wallet = new MeshWallet({
     networkId: env.networkId,
@@ -182,15 +188,19 @@ export async function createGiftCardContractFromEnv(options: {
     key: { type: "mnemonic", words: env.mnemonic },
   });
   await wallet.init();
-
-  const contract = new GiftCardContract({
-    provider,
-    network: await resolveNetwork(env, provider),
-    wallet,
-  });
-
-  return { contract, wallet, provider };
+  const network = await resolveNetwork(env, provider);
+  return { wallet, provider, network, builder: new TxBuilder({ network, provider }) };
 }
+
+/** The committed deployment record for a public network (../deployments/<network>.json). */
+export function deploymentPath(network: string): string {
+  return fileURLToPath(new URL(`../../deployments/${network}.json`, import.meta.url));
+}
+
+export function loadDeployment(network: string): Deployment {
+  return JSON.parse(readFileSync(deploymentPath(network), "utf-8")) as Deployment;
+}
+
 /**
  * On a local Yaci devnet, fund an address from the built-in faucet so a fresh
  * wallet has something to spend. No-op on Demeter (use a pre-funded wallet

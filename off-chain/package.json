@@ -1,7 +1,7 @@
 {
   "name": "taper-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard bindings for taper — importable as a library",
+  "description": "Off-chain Taper bindings (MeshJS 2.0): build create, buy and settle transactions",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",

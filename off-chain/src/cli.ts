@@ -1,127 +1,188 @@
-import { getBundledValidators, hasBundledBlueprint } from "./contract.js";
-import { createGiftCardContractFromEnv, loadEnv, topupOnDevnet } from "./node.js";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { deserializeAddress, mint, resolveNativeScriptHash, stringToHex, type NativeScript, type PartEntry, type UTxO } from "@meshsdk/core";
+import { claimParts } from "@contracts-library/meshjs";
 
-// Runnable entry point for `just dev` / `npm start` and the `create` / `redeem`
-// commands. It submits real transactions when the blueprint is bundled and the
-// required environment variables are present, and degrades to guidance
-// otherwise. The blueprint is bundled from ../blueprint/plutus.json before this
-// runs (the npm "pre" hooks call scripts/bundle-blueprint.mjs).
+import {
+  buyParts,
+  createParts,
+  credentialAddress,
+  deploymentFor,
+  feeSettingsScript,
+  hasBundledBlueprint,
+  keyCredential,
+  launchFeeSettingsParts,
+  listAuctions,
+  lockDatumFromCbor,
+  newAuctionDatum,
+  priceAt,
+  readFeeSettings,
+  settleParts,
+  type Auction,
+  type Deployment,
+} from "./taper.js";
+import { createContextFromEnv, deploymentPath, loadDeployment, loadEnv } from "./node.js";
+
+// Taper command line. Each command builds, signs and submits one transaction
+// with the wallet in MNEMONIC, on the network set in ../.env.
 //
-//   npm start                       # status: blueprint + env readiness
-//   npx tsx src/cli.ts create <name> <lovelace>
-//   npx tsx src/cli.ts redeem <createTxHash>
+//   npm start                                  status
+//   npx tsx src/cli.ts deploy <feeBps> [feeAddress] [applyDelayMinutes]
+//   npx tsx src/cli.ts mint-token <name> <amount>
+//   npx tsx src/cli.ts create <unit> <lotSize> <lots> <startAda> <floorAda> <minutes> [buyerVestMin] [raiseVestMin]
+//   npx tsx src/cli.ts auctions
+//   npx tsx src/cli.ts buy <auctionNft> <lots>
+//   npx tsx src/cli.ts settle <auctionNft>
+//   npx tsx src/cli.ts locks
+//   npx tsx src/cli.ts claim <txHash#index>
 
-function printStatus(): void {
-  if (!hasBundledBlueprint()) {
-    console.log("No blueprint bundled.");
-    console.log(
-      "Build the on-chain component first:  just -f ../on-chain/Justfile build",
-    );
-    return;
-  }
+const MIN = 60_000;
+// Validity starts a few seconds back so a node tip behind the wall clock still accepts it.
+const TIP_LAG = 3_000;
+const ada = (l: bigint) => `${(Number(l) / 1e6).toLocaleString("en", { maximumFractionDigits: 6 })} ADA`;
 
-  const { giftCard, redeem } = getBundledValidators();
-  console.log("Bundled on-chain blueprint:");
-  console.log(`  gift_card (mint):  ${giftCard.length} hex chars`);
-  console.log(`  redeem    (spend): ${redeem.length} hex chars`);
-  console.log("");
+type Ctx = Awaited<ReturnType<typeof context>>;
 
+async function context() {
+  if (!hasBundledBlueprint()) throw new Error("No blueprint bundled. Run `just build` first.");
   const env = loadEnv();
-  if (env.ok) {
-    console.log("Environment ready.");
-    console.log("Run a transaction:");
-    console.log("  npx tsx src/cli.ts create <tokenName> <lovelace>");
-    console.log("  npx tsx src/cli.ts redeem <createTxHash>");
-  } else {
-    console.log("To submit transactions, set the following (see .env.example):");
-    for (const key of env.missing) console.log(`  - ${key}`);
-  }
+  if (!env.ok) throw new Error(`Missing configuration: ${env.missing.join(", ")} (see .env.example)`);
+  const ctx = await createContextFromEnv(env.env);
+  // A local devnet restarts with a new genesis, so its record never mixes with a public network's.
+  const net = env.env.provider.kind === "yaci" ? "devnet" : env.env.network;
+  return { env: env.env, net, ...ctx, me: await ctx.wallet.getChangeAddress() };
 }
 
-function requireEnv() {
-  if (!hasBundledBlueprint()) {
-    throw new Error(
-      "No blueprint bundled. Build on-chain first: " +
-        "just -f ../on-chain/Justfile build",
-    );
-  }
-  const env = loadEnv();
-  if (!env.ok) {
-    throw new Error(
-      `Missing required configuration: ${env.missing.join(", ")}. ` +
-        "See .env.example.",
-    );
-  }
-  return env.env;
-}
-
-async function create(tokenName: string, lovelace: string): Promise<void> {
-  const env = requireEnv();
-  const { contract, wallet, provider } = await createGiftCardContractFromEnv({ env });
-
-  // On a local devnet, top the wallet up from the faucet so a fresh wallet has
-  // funds + collateral. Amount is in ADA. No-op (and not needed) on Blockfrost.
-  const address = await wallet.getChangeAddress();
-  const topped = await topupOnDevnet(provider, address, "10000"); // 10,000 ADA
-  if (topped) console.log(`Funded ${address.slice(0, 20)}… from the devnet faucet.`);
-
-  const built = await contract.createGiftCard(tokenName, { lovelace: BigInt(lovelace) });
-  await built.sign(); // the wallet signs
-  await built.submit();
-  const { txHash } = built;
-
-  console.log(`Gift card "${tokenName}" created.`);
-  console.log(`  tx: ${txHash}`);
-  console.log("Once it is confirmed on chain, redeem it with:");
-  console.log(`  npx tsx src/cli.ts redeem ${txHash}`);
-}
-
-async function redeem(createTxHash: string): Promise<void> {
-  const env = requireEnv();
-  const { contract } = await createGiftCardContractFromEnv({ env });
-
-  const giftCardUtxo = await contract.getGiftCardUtxo(createTxHash);
-  if (giftCardUtxo === undefined) {
-    throw new Error(
-      `No gift-card UTxO (output with an inline datum) found in tx ${createTxHash}.`,
-    );
-  }
-
-  const built = await contract.redeemGiftCard(giftCardUtxo);
+async function submit(ctx: Ctx, parts: PartEntry[]): Promise<string> {
+  const built = await ctx.builder.build(parts, { payer: ctx.wallet });
   await built.sign();
   await built.submit();
-  const { txHash } = built;
-
-  console.log("Gift card redeemed; assets released to your wallet.");
-  console.log(`  tx: ${txHash}`);
+  return built.txHash;
 }
 
-async function main(): Promise<void> {
-  const [command, ...args] = process.argv.slice(2);
+function deployment(ctx: Ctx): Deployment {
+  if (!existsSync(deploymentPath(ctx.net))) throw new Error(`No deployment for ${ctx.net}: run \`deploy\` first.`);
+  return loadDeployment(ctx.net);
+}
 
-  switch (command) {
-    case undefined:
-    case "status":
-      printStatus();
-      break;
-    case "create":
-      if (args.length < 2) {
-        throw new Error("usage: create <tokenName> <lovelace>");
+async function findAuction(ctx: Ctx, dep: Deployment, nft: string): Promise<Auction> {
+  const a = (await listAuctions(ctx.provider, dep)).find((x) => x.nft === nft);
+  if (!a) throw new Error(`No live auction with NFT ${nft}`);
+  return a;
+}
+
+function describe(a: Auction, now: number): string {
+  const d = a.datum;
+  const state = now < d.startTime ? "not started" : now >= d.endTime || a.remaining === 0n ? "over: settle it" : "live";
+  return [
+    `auction ${a.nft}  [${state}]`,
+    `  token   ${d.tokenPolicy}.${d.tokenName}, lots of ${d.lotSize}, ${a.remaining / d.lotSize} of ${d.totalLots} left`,
+    `  price   ${ada(priceAt(d, now))} per lot now (${ada(d.startPrice)} falling to ${ada(d.floorPrice)})`,
+    `  window  ${new Date(d.startTime).toISOString()} to ${new Date(d.endTime).toISOString()}`,
+    `  raised  ${ada(a.lovelace - d.deposit)}, fee ${d.feeBps} bps`,
+  ].join("\n");
+}
+
+async function main([cmd = "status", ...args]: string[]): Promise<void> {
+  const ctx = await context();
+  const myKey = deserializeAddress(ctx.me).pubKeyHash;
+
+  switch (cmd) {
+    case "status": {
+      const balance = (await ctx.wallet.getBalance()).find((b) => b.unit === "lovelace")?.quantity ?? "0";
+      console.log(`network  ${ctx.net}\nwallet   ${ctx.me}\nbalance  ${ada(BigInt(balance))}`);
+      if (existsSync(deploymentPath(ctx.net))) console.log(JSON.stringify(deployment(ctx), null, 2));
+      return;
+    }
+    case "deploy": {
+      const [bps, feeAddress = ctx.me, delayMin = "60"] = args;
+      const utxos: UTxO[] = await ctx.wallet.getUtxos();
+      const seed = utxos[0];
+      const governor = keyCredential(ctx.me);
+      const script = feeSettingsScript({ seedUtxo: seed, governor, applyDelayMs: Number(delayMin) * MIN });
+      const fee = { feeBps: Number(bps), feeAddress };
+      const tx = await submit(ctx, launchFeeSettingsParts({ script, seedUtxo: seed, governor, fee, networkId: ctx.env.networkId }));
+      const record = { ...deploymentFor(script, ctx.net, ctx.env.networkId), settingsLaunchTx: tx, applyDelayMinutes: Number(delayMin) };
+      mkdirSync(dirname(deploymentPath(ctx.net)), { recursive: true });
+      writeFileSync(deploymentPath(ctx.net), JSON.stringify(record, null, 2) + "\n");
+      console.log(`fee settings launched (${bps} bps): ${tx}\n${JSON.stringify(record, null, 2)}`);
+      return;
+    }
+    case "mint-token": {
+      const [name, amount] = args;
+      const policy: NativeScript = { type: "sig", keyHash: myKey };
+      const tx = await submit(ctx, [mint.native({ script: policy, assets: { [stringToHex(name)]: BigInt(amount) } })]);
+      console.log(`minted ${amount} ${name}: ${tx}\nunit ${resolveNativeScriptHash(policy)}${stringToHex(name)}`);
+      return;
+    }
+    case "create": {
+      const dep = deployment(ctx);
+      const [unit, lotSize, lots, startAda, floorAda, minutes, buyerVestMin = "60", raiseVestMin = "120"] = args;
+      const settings = await readFeeSettings(ctx.provider, dep);
+      const datum = newAuctionDatum({
+        seller: keyCredential(ctx.me),
+        unit,
+        lotSize: BigInt(lotSize),
+        lots: BigInt(lots),
+        startAda: Number(startAda),
+        floorAda: Number(floorAda),
+        minutes: Number(minutes),
+        buyerVestMinutes: Number(buyerVestMin),
+        raiseVestMinutes: Number(raiseVestMin),
+        fee: settings.fee,
+        now: Date.now(),
+      });
+      const utxos: UTxO[] = await ctx.wallet.getUtxos();
+      const seed = utxos.find((u) => u.output.amount.length === 1) ?? utxos[0];
+      const { parts, nft } = createParts({ deployment: dep, seedUtxo: seed, settingsUtxo: settings.utxo, datum });
+      console.log(`created auction ${nft}: ${await submit(ctx, parts)}`);
+      return;
+    }
+    case "auctions": {
+      const now = Date.now();
+      for (const a of await listAuctions(ctx.provider, deployment(ctx))) console.log(describe(a, now) + "\n");
+      return;
+    }
+    case "buy": {
+      const dep = deployment(ctx);
+      const a = await findAuction(ctx, dep, args[0]);
+      const r = buyParts({ deployment: dep, auction: a, lots: BigInt(args[1]), buyer: keyCredential(ctx.me), now: Date.now() - TIP_LAG, clock: ctx.builder });
+      console.log(`bought ${args[1]} lot(s) at ${ada(r.price)} (${ada(r.cost)}), tokens locked for you: ${await submit(ctx, r.parts)}`);
+      return;
+    }
+    case "settle": {
+      const dep = deployment(ctx);
+      const a = await findAuction(ctx, dep, args[0]);
+      // The seller's return keeps their stake part when they settle themselves.
+      const sellerAddress = a.datum.seller.hash === myKey ? ctx.me : credentialAddress(a.datum.seller, ctx.env.networkId);
+      const r = settleParts({ deployment: dep, auction: a, now: Date.now() - TIP_LAG, clock: ctx.builder, sellerAddress });
+      console.log(`settled: ${ada(r.raise)} vesting to the seller, fee ${ada(r.fee)}: ${await submit(ctx, r.parts)}`);
+      return;
+    }
+    case "locks": {
+      for (const u of await ctx.provider.fetchAddressUTxOs(deployment(ctx).vestingAddress)) {
+        let d;
+        try { d = lockDatumFromCbor(u.output.plutusData ?? ""); } catch { continue; }
+        if (d.beneficiary.hash !== myKey) continue;
+        const what = d.vesting.map((v) => (v.policyId ? `${v.total} ${v.policyId.slice(0, 8)}….${v.assetName}` : ada(v.total))).join(", ");
+        console.log(`${u.input.txHash}#${u.input.outputIndex}  ${what}  vests ${new Date(d.startTime).toISOString()} to ${new Date(d.endTime).toISOString()}`);
       }
-      await create(args[0]!, args[1]!);
-      break;
-    case "redeem":
-      if (args.length < 1) {
-        throw new Error("usage: redeem <createTxHash>");
-      }
-      await redeem(args[0]!);
-      break;
+      return;
+    }
+    case "claim": {
+      const [txHash, ix] = args[0].split("#");
+      const u: UTxO | undefined = (await ctx.provider.fetchUTxOs(txHash, Number(ix)))[0];
+      if (!u?.output.plutusData || u.output.address !== deployment(ctx).vestingAddress) throw new Error("No vesting lock at that output");
+      const validFrom = Date.now() - TIP_LAG;
+      console.log(`claimed: ${await submit(ctx, claimParts({ vestingUtxo: u, datum: lockDatumFromCbor(u.output.plutusData), validFrom }))}`);
+      return;
+    }
     default:
-      throw new Error(`Unknown command "${command}". Use: status | create | redeem`);
+      throw new Error(`Unknown command: ${cmd}`);
   }
 }
 
-main().catch((err) => {
-  console.error(err instanceof Error ? err.message : err);
+main(process.argv.slice(2)).catch((e) => {
+  console.error(e instanceof Error ? e.message : e);
   process.exit(1);
 });

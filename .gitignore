@@ -26,3 +26,9 @@ Thumbs.db
 
 # Aiken writes a copy here; blueprint/plutus.json is the tracked one
 on-chain/plutus.json
+
+# Local devnet: logs, CLI history and its throwaway deployment record
+devnet/.yaci-devnet.log
+devnet/logs/
+devnet/yaci-cli.history
+deployments/devnet.json
