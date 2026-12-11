@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci --prefix frontend",
+  "buildCommand": "node off-chain/scripts/bundle-blueprint.mjs && cd frontend && npx vite build",
+  "outputDirectory": "frontend/dist",
+  "rewrites": [
+    { "source": "/chain/:path*", "destination": "https://preprod.koios.rest/api/v1/:path*" }
+  ]
+}
