@@ -23,7 +23,7 @@ rules; nobody has to take them on trust.
 |:---|:---|
 | **For** | Projects launching a token, DAOs selling treasury tokens for ada, and launchpads that want a sale engine with verifiable locks |
 | **Cardano stack** | cardano-init scaffold · one Aiken (Plutus V3) validator for spend and mint · ContractsLibrary linear vesting, Settings and claim builder · MeshJS 2 · Yaci DevKit devnet ([how the library is used](#how-contractslibrary-is-used)) |
-| **Network** | Live on preprod ([addresses and policy IDs](#live-on-preprod)) · web app hosted at [taper-wheat.vercel.app](https://taper-wheat.vercel.app) |
+| **Network & license** | Live on preprod ([addresses and policy IDs](#live-on-preprod)) · web app hosted at [taper-wheat.vercel.app](https://taper-wheat.vercel.app) · [MIT License](LICENSE) |
 | **Verified results** | `32/32` Aiken tests (24 refusals) · `7/7` attacks refused on a local devnet · `19/19` off-chain tests · a full sale and a partial claim on preprod from the web app · a Lace buy through the hosted site |
 | **Honest scope** | Plain native tokens · pay-as-bid, with no refund down to a final price · one auction is one UTxO, so buys queue at about one per block · the hosted site shares Koios's free tier |
 
@@ -409,3 +409,7 @@ history shows every change made to them. Taper uses
 [Yaci DevKit](https://devkit.yaci.xyz), [Vite](https://vite.dev) and vite-plugin-node-polyfills.
 Everything under `on-chain/lib/taper`, `on-chain/validators/taper.ak`,
 `off-chain/src/taper*.ts`, `off-chain/src/cli.ts`, `frontend/src` and `spec/taper.md` is new.
+
+## License
+
+[MIT](LICENSE). The open-source projects listed above keep their own licenses.
