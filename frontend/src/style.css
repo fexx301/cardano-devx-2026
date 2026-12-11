@@ -15,8 +15,10 @@ body { margin: 0 auto; max-width: 980px; padding: 32px 24px 64px; background: va
 header { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; border-bottom: 2px solid var(--ink); padding-bottom: 16px; flex-wrap: wrap; }
 h1 { font: 600 44px/1 var(--serif); margin: 0 0 6px; letter-spacing: -0.5px; }
 h2 { font: 600 22px/1.2 var(--serif); margin: 40px 0 14px; }
+.brand { flex: 1 1 280px; }
 .brand p { margin: 0; color: var(--muted); max-width: 520px; }
 .wallet { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+#wallet-slot { display: flex; gap: 8px; flex-wrap: wrap; }
 #network { font: 12px var(--mono); text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
 button { font: inherit; font-weight: 600; border: 1.5px solid var(--ink); background: var(--ink); color: var(--paper); padding: 8px 14px; border-radius: 6px; cursor: pointer; }
 button.ghost { background: transparent; color: var(--ink); }

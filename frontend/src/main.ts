@@ -95,7 +95,7 @@ function renderWallet() {
     slot.innerHTML = `<span class="hint">No Cardano wallet found. Install Lace or Eternl and set it to ${network}.</span>`;
     return;
   }
-  slot.innerHTML = injected.map(([key, w]) => `<button data-wallet="${esc(key)}">Connect ${esc(w.name)}</button>`).join("");
+  slot.innerHTML = injected.map(([key, w]) => `<button data-wallet="${esc(key)}">Connect ${esc(w.name.charAt(0).toUpperCase() + w.name.slice(1))}</button>`).join("");
   slot.querySelectorAll<HTMLButtonElement>("button[data-wallet]").forEach((b) =>
     b.addEventListener("click", async () => {
       try {
