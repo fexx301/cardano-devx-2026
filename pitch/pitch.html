@@ -124,6 +124,7 @@
     <tr><td>Buy</td><td>1 lot, later and cheaper, at 8.298356 ada</td><td class="mono">028ee0cb…447b</td></tr>
     <tr><td>Settle</td><td>sent by the buyer: 17.495223 ada locked for the seller, 0.357045 ada fee</td><td class="mono">77a49872…8b3a</td></tr>
     <tr><td>Claim</td><td>buyer claims 2,000 TAPER; seller claims the raise</td><td class="mono">98eeff24…, b63ea047…, 6131bdc4…</td></tr>
+    <tr><td>Web app</td><td>1 lot of the open auction from the page's own Buy button, at 49.883109 ada; 1,000 TAPER locked</td><td class="mono">f17b7dcc…fdd6</td></tr>
   </table>
   <p class="note">Run on the current validator, after our security review. A second auction stays open until 20 Dec for anyone to try from the web app. <code>just build</code>, <code>just test</code> (including a devnet run) and <code>just frontend</code> all work from a fresh clone.</p>
   <div class="foot"><span>Taper</span><span>5</span></div>
@@ -139,7 +140,7 @@
     <tr><td>DAO utilities</td><td>derive the one-shot auction NFT name from a spent UTxO</td><td>NFT naming reimplemented</td></tr>
     <tr><td>MeshJS bindings</td><td>build locks, claims and the Settings launch off-chain</td><td>hand-built encodings that drift from the contracts</td></tr>
   </table>
-  <p class="note">Auctions are listed as unbuilt on the library's own tracker. Taper builds one from the library's own pieces, and building on them turned up a claim-builder bug, now reported upstream as contracts-library#139.</p>
+  <p class="note">Auctions are listed as unbuilt on the library's own tracker. Taper builds one from the library's own pieces. Building on them turned up a claim-builder bug (contracts-library#139), and our security review a hazard for any contract that creates vesting locks (#140); both are reported upstream.</p>
   <div class="foot"><span>Taper</span><span>6</span></div>
 </section>
 
