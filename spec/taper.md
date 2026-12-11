@@ -33,7 +33,7 @@ Taper sells a fixed supply of a Cardano native token by **descending-price
 | Raise custody | Library linear vesting UTxO for the seller | A vesting lock has no admin path. A multisig or smart-wallet treasury would leave the seller (or its admin) able to move the raise at once. |
 | Fee governance | Library Settings instance, snapshot at creation, capped at 500 bps | Fee changes go through Settings' propose/delay/apply; the snapshot and cap protect live auctions and sellers from a captured Settings. |
 | Identity | One NFT per auction, name = `blake2b_256(seed output reference)` | ContractsLibrary's `token_name_from_ref` convention; one script hash serves every auction. |
-| Batching | Exactly one Taper input per transaction | Closes double satisfaction between auctions (§7). Taper still composes with any other contract in the same transaction. |
+| Batching | Exactly one Taper input and no vesting input per transaction | Closes double satisfaction between auctions, and stops a lock Taper creates from also serving as a library claim's continuation (§7). Taper still composes with other contracts in the same transaction. |
 | Authorization | None needed for Buy and Settle | Buying for someone else is a gift; settling only moves value to fixed destinations. |
 
 ## 3. Roles
@@ -110,9 +110,9 @@ price(t) = start_price                                   if t <= start_time
 | | |
 |---|---|
 | **Redeemer** | `Buy { lots, buyer, out_ix, lock_ix }` |
-| **Inputs** | The auction UTxO; it is the only Taper input. |
+| **Inputs** | The auction UTxO; it is the only Taper input. No input is at the vesting script. |
 | **Validity** | Finite bounds with `start_time <= lower` and `upper <= end_time`. |
-| **Outputs** | `out_ix`: continuation at the same address with the same inline datum and no reference script; non-ada value = input non-ada value minus `lots × lot_size` tokens; lovelace ≥ input lovelace + `price(lower) × lots`. `lock_ix`: at the vesting script, inline `VestingDatum { beneficiary: buyer, locker: buyer, vesting: [(token, lots × lot_size)], start/end/recovery: buyer_vesting }`, non-ada value exactly the purchased tokens, no reference script. |
+| **Outputs** | `out_ix`: continuation at the same address with the same inline datum and no reference script; non-ada value = input non-ada value minus `lots × lot_size` tokens; lovelace ≥ input lovelace + `price(lower) × lots`. `lock_ix`: at the vesting script with no stake part, inline `VestingDatum { beneficiary: buyer, locker: buyer, vesting: [(token, lots × lot_size)], start/end/recovery: buyer_vesting }`, non-ada value exactly the purchased tokens, no reference script. |
 | **Constraints** | `lots > 0`; `lots × lot_size` ≤ remaining supply. |
 
 ### 6.3 Settle (spend + burn)
@@ -120,10 +120,10 @@ price(t) = start_price                                   if t <= start_time
 | | |
 |---|---|
 | **Redeemer** | `Settle { raise_ix, fee_ix, return_ix }` (spend) and `Burn` (mint) |
-| **Inputs** | The auction UTxO; it is the only Taper input. |
+| **Inputs** | The auction UTxO; it is the only Taper input. No input is at the vesting script. |
 | **Validity** | Remaining supply is 0, **or** a finite lower bound `>= end_time`. |
 | **Mint** | The auction NFT is burned (−1). |
-| **Outputs** | With `fee = ⌊proceeds × fee_bps / 10000⌋` and `raise = proceeds − fee`: if `raise > 0`, `raise_ix` is at the vesting script with inline `VestingDatum { beneficiary: seller, locker: seller, vesting: [(ada, raise)], start/end/recovery: raise_vesting }`, no tokens and ≥ `raise` lovelace; if `fee > 0`, `fee_ix` pays ≥ `fee` lovelace to `fee_address`; `return_ix` pays the seller's payment credential the remaining supply and ≥ `deposit` lovelace. Used indices are pairwise distinct. |
+| **Outputs** | With `fee = ⌊proceeds × fee_bps / 10000⌋` and `raise = proceeds − fee`: if `raise > 0`, `raise_ix` is at the vesting script, with no stake part and inline `VestingDatum { beneficiary: seller, locker: seller, vesting: [(ada, raise)], start/end/recovery: raise_vesting }`, no tokens and ≥ `raise` lovelace; if `fee > 0`, `fee_ix` pays ≥ `fee` lovelace to `fee_address`; `return_ix` pays the seller's payment credential the remaining supply and ≥ `deposit` lovelace. Used indices are pairwise distinct. |
 
 ## 7. Invariants
 
@@ -137,14 +137,19 @@ price(t) = start_price                                   if t <= start_time
   `price` is non-increasing and `lower` cannot be in the future, the buyer never
   pays less than the price at the moment of execution.
 - **T4 — Buyers vest.** Every purchased token lands in a vesting UTxO for the
-  named buyer on the auction's buyer schedule, with a well-formed inline datum.
+  named buyer on the auction's buyer schedule, with a well-formed inline datum,
+  at the vesting script address with no stake part. No vesting UTxO is spent in
+  the same transaction, so the new lock cannot also count as the continuation
+  of an earlier lock being claimed.
 - **T5 — The raise vests.** At Settle, all proceeds except the fee land in a
-  vesting UTxO for the seller on the auction's raise schedule.
+  vesting UTxO for the seller on the auction's raise schedule, with no stake
+  part, and no vesting UTxO is spent in the same transaction.
 - **T6 — Bounded fee.** The fee is fixed at creation, equals the Settings value
   at that time, and is at most 5 % of proceeds.
 - **T7 — No double satisfaction.** A transaction spends at most one Taper
-  input, so one output can never be counted by two auctions; within Settle the
-  fee, raise and return outputs are distinct.
+  input, so one output can never be counted by two auctions; it spends no
+  vesting input, so a lock Taper checks can never also be a library claim's
+  continuation; within Settle the fee, raise and return outputs are distinct.
 - **T8 — Immutable terms.** The datum never changes during an auction.
 
 ## 8. Threat model
@@ -157,6 +162,8 @@ price(t) = start_price                                   if t <= start_time
 | Underpaying by backdating or post-dating the validity range | T3: price at the lower bound, which the ledger requires to be in the past. |
 | Buying before the start or after the end | Validity window checks on Buy. |
 | Receiving liquid tokens, or a lock for someone else / a different schedule | T4: the lock datum, address and value are checked field by field. |
+| Claiming an earlier, identical lock inside a new buy, so the new lock doubles as the claim's continuation and frees the earlier tokens (and the same at Settle with an identical raise lock) | T4, T5, T7: no vesting input in a Buy or Settle. Found in the self-review of 11 Dec 2026 and reproduced on a devnet before the fix. |
+| Choosing a lock's stake part, to stake and vote with the seller's raise for its whole schedule (the library keeps a lock's address on every claim) | T4, T5: every lock must have no stake part. Found in the same self-review. |
 | A malformed lock that freezes funds (datum hash, `start >= end`) | Inline datum required; schedules validated at Create and copied into every lock. |
 | Seller draining the raise | T5: the raise goes to a vesting lock with no admin path. |
 | Settling early to dump unsold supply | Settle requires the end time or a sold-out auction. |
@@ -195,3 +202,18 @@ price(t) = start_price                                   if t <= start_time
   padding in a raise lock is the seller's.
 - **Token behaviour.** Plain native tokens only; programmable (CIP-113) tokens
   are out of scope.
+- **Schedules are the seller's.** Taper enforces the buyer and raise schedules
+  in the datum, not a minimum length: a seller may pick a short raise schedule,
+  and buyers see it before they buy. A launchpad that wants minimums sets them
+  in its own listing rules.
+- **The return output is not tagged.** Settle checks that some output pays the
+  seller's payment credential at least the deposit and the unsold supply. A
+  payment to the seller from another contract in the same transaction (a
+  marketplace sale, say) could be counted as that return, so a settler could keep
+  the deposit, at most a few ada. Tagging the return with the auction's NFT name
+  would close it; left for a later version.
+- **One deployment's view.** T7 counts the inputs of this deployment's script.
+  Two Taper deployments with different Settings, both selling the same token to
+  the same buyer with identical lots and schedules, could share one lock in one
+  transaction. Sellers run one deployment per sale; a lock stake part tied to
+  the deployment would close it in a later version.
