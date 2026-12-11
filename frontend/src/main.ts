@@ -29,9 +29,8 @@ const blockfrost = (import.meta.env.VITE_BLOCKFROST || "").trim();
 const koiosToken = (import.meta.env.VITE_KOIOS_TOKEN || "").trim();
 const provider = blockfrost
   ? new BlockfrostProvider(blockfrost)
-  : koiosToken
-    ? new KoiosProvider(network, koiosToken)
-    : new KoiosProvider(`https://${network}.koios.rest/api/v1`);
+  : // Without a token, pass none at all: Mesh sends "Bearer <token>" for any string (even ""), which Koios rejects.
+    new KoiosProvider(network, (koiosToken || undefined) as string);
 const builder = new TxBuilder({ network, provider });
 
 // Validity starts a few seconds back so a node tip behind the wall clock still accepts the transaction.

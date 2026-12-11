@@ -122,7 +122,8 @@ export function createProvider(config: ProviderConfig): ChainProvider {
   if (config.kind === "blockfrost-key") return new BlockfrostProvider(config.projectId);
   if (config.kind === "koios") {
     const net = config.network === "mainnet" ? "api" : config.network;
-    return config.token ? new KoiosProvider(net, config.token) : new KoiosProvider(`https://${net}.koios.rest/api/v1`);
+    // Without a token, pass none at all: Mesh sends "Bearer <token>" for any string (even ""), which Koios rejects.
+    return new KoiosProvider(net, config.token as string);
   }
   // A URL (not a project id) selects Mesh's custom-endpoint mode.
   return new BlockfrostProvider(config.url);
