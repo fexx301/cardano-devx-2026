@@ -215,7 +215,7 @@ deployments/preprod.json           deployed addresses and hashes
 
 ## Team
 
-- **fexx301**: solo builder.
+- **Fex**: solo builder ([fexx301](https://github.com/fexx301) on GitHub).
 
 ## Open source used
 
