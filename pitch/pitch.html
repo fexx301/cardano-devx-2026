@@ -100,14 +100,15 @@
       <tr><td>Lock the buyer's tokens for someone else</td><td>refused</td></tr>
       <tr><td>Hand over tokens unlocked</td><td>refused</td></tr>
       <tr><td>Two auctions satisfied by one lock</td><td>refused</td></tr>
+      <tr><td>Free an earlier lock by claiming it inside a new buy</td><td>refused</td></tr>
       <tr><td>Settle early to dump unsold supply</td><td>refused</td></tr>
       <tr><td>Pay the raise to the settler, or unlocked</td><td>refused</td></tr>
       <tr><td>Fee above 5%, or not the Settings fee</td><td>refused</td></tr>
     </table>
     <div class="stack">
-      <div class="card"><div class="num">24 <small>Aiken refusal tests, plus 2 property tests on the price curve</small></div></div>
-      <div class="card"><div class="num">7 <small>attacks re-run on a live devnet; each fails in script evaluation while the honest transaction passes</small></div></div>
-      <div class="card"><p>Mutation check: deleting the one-auction-per-transaction rule makes exactly the two double-satisfaction tests fail.</p></div>
+      <div class="card"><div class="num">28 <small>Aiken refusal tests, plus 2 property tests on the price curve</small></div></div>
+      <div class="card"><div class="num">8 <small>attacks re-run on a live devnet; each fails in script evaluation while the honest transaction passes</small></div></div>
+      <div class="card"><p>Our own security review found the claim-inside-a-buy hole and a stake-part gap; both are fixed, tested and redeployed. Mutation checks back both double-satisfaction rules.</p></div>
     </div>
   </div>
   <div class="foot"><span>Taper</span><span>4</span></div>
@@ -118,13 +119,13 @@
   <h2>A full sale on preprod, end to end.</h2>
   <table>
     <tr><th>Step</th><th>What happened</th><th>Transaction</th></tr>
-    <tr><td>Create</td><td>10 lots of 1,000 TAPER, 10 ada falling to 2 ada over 15 minutes, 2% fee from Settings</td><td class="mono">119bdb16…deca</td></tr>
-    <tr><td>Buy</td><td>3 lots at 9.383512 ada; 3,000 TAPER locked for the buyer</td><td class="mono">3c6cb105…39bf</td></tr>
-    <tr><td>Buy</td><td>2 lots, later and cheaper, at 7.854623 ada</td><td class="mono">dccade65…4ebf</td></tr>
-    <tr><td>Settle</td><td>sent by the buyer: 42.982587 ada locked for the seller, 0.877195 ada fee</td><td class="mono">270f0d8f…cffd</td></tr>
-    <tr><td>Claim</td><td>buyer claims 5,000 TAPER; seller claims the raise</td><td class="mono">95e528ed…, 24057fed…, 3a43b2b7…</td></tr>
+    <tr><td>Create</td><td>10 lots of 1,000 TAPER, 10 ada falling to 2 ada over 12 minutes, 2% fee from Settings</td><td class="mono">2e3674ac…5dd7</td></tr>
+    <tr><td>Buy</td><td>1 lot at 9.553912 ada; 1,000 TAPER locked for the buyer</td><td class="mono">99d318c5…10fd</td></tr>
+    <tr><td>Buy</td><td>1 lot, later and cheaper, at 8.298356 ada</td><td class="mono">028ee0cb…447b</td></tr>
+    <tr><td>Settle</td><td>sent by the buyer: 17.495223 ada locked for the seller, 0.357045 ada fee</td><td class="mono">77a49872…8b3a</td></tr>
+    <tr><td>Claim</td><td>buyer claims 2,000 TAPER; seller claims the raise</td><td class="mono">98eeff24…, b63ea047…, 6131bdc4…</td></tr>
   </table>
-  <p class="note">A second auction stays open until 20 Dec for anyone to try from the web app. <code>just build</code>, <code>just test</code> (including a devnet run) and <code>just frontend</code> all work from a fresh clone.</p>
+  <p class="note">Run on the current validator, after our security review. A second auction stays open until 20 Dec for anyone to try from the web app. <code>just build</code>, <code>just test</code> (including a devnet run) and <code>just frontend</code> all work from a fresh clone.</p>
   <div class="foot"><span>Taper</span><span>5</span></div>
 </section>
 
