@@ -88,6 +88,12 @@ vest over 7 days and the raise over 30 days
 
 ## Try it
 
+**Hosted, nothing to install:** [taper-wheat.vercel.app](https://taper-wheat.vercel.app), on preprod.
+Connect a CIP-30 wallet (Lace, Eternl) set to preprod with some test ada from the
+[faucet](https://docs.cardano.org/cardano-testnets/tools/faucet), then buy into the open auction or start your own.
+It reads the chain through Koios's free public API, relayed by [`vercel.json`](vercel.json); every visitor
+shares that relay, so if Koios starts refusing requests, run the page locally as below.
+
 Needs [just](https://github.com/casey/just), Node 20+, [Aiken](https://aiken-lang.org) 1.1.24 and, for the devnet test,
 [Yaci DevKit](https://devkit.yaci.xyz) (`npm install -g @bloxbean/yaci-devkit`).
 
