@@ -92,11 +92,14 @@ just frontend   # the web app on http://localhost:5173, against preprod
 test ada from the [faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
 It reads the chain through Koios's public API by default, which needs no key.
 To use your own provider, copy [`frontend/.env.example`](frontend/.env.example)
-to `frontend/.env.local` and set `BLOCKFROST` to a Demeter Blockfrost-compatible
-URL (or a Blockfrost preprod project id, until Blockfrost closes preprod on
-30 December 2026), or set `KOIOS_TOKEN`. The dev server
-forwards the page's chain requests and adds the key itself, so no key is
-sent to the browser.
+to `frontend/.env.local` and set `BLOCKFROST` to the Blockfrost-compatible
+endpoint URL Demeter gives you for preprod (it carries the key:
+`https://<key>.cardano-preprod.blockfrost-m1.dmtr.host/api/v0`), or to a
+Blockfrost preprod project id until Blockfrost closes preprod on 30 December
+2026, or set `KOIOS_TOKEN`. The dev server forwards the page's chain requests
+and adds the key itself, so no key is sent to the browser. Checked with a
+Demeter preprod key: the page reads the auctions through it, and the key
+appears nowhere in what the browser downloads.
 
 **Command line.** The same builders drive a CLI. Put a preprod wallet's
 mnemonic in `off-chain/.env` as `MNEMONIC=…`, then:
