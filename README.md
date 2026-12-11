@@ -222,6 +222,9 @@ below are the fixed validator, and the runs before the fix are listed separately
 | Lock addresses could carry any stake part. Whoever settled chose who stakes, and votes with, the seller's raise for its whole schedule, because the library keeps a lock's address | Medium-low | Every lock must have no stake part | `buy_lock_with_a_stake_credential`, `settle_raise_lock_with_a_stake_credential` |
 
 Each new test fails against the earlier validator and passes against the fixed one.
+The first finding comes from how the library's claim recognises a continuing lock, so other
+projects that create vesting locks can meet it too; it is reported upstream as
+[contracts-library#140](https://github.com/input-output-hk/contracts-library/issues/140).
 Documented rather than fixed, with the reasons in [spec §8](spec/taper.md#assumptions--out-of-scope):
 a payment to the seller from another contract in the same Settle could be counted as the
 seller's return (at most the deposit is at stake), and two separate Taper deployments
