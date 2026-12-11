@@ -5,6 +5,6 @@
   "buildCommand": "node off-chain/scripts/bundle-blueprint.mjs && cd frontend && npx vite build",
   "outputDirectory": "frontend/dist",
   "rewrites": [
-    { "source": "/chain/:path*", "destination": "https://preprod.koios.rest/api/v1/:path*" }
+    { "source": "/chain/:path*", "destination": "/api/chain?p=:path*" }
   ]
 }
