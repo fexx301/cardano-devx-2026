@@ -1,5 +1,5 @@
 import { BlockfrostProvider, KoiosProvider, TxBuilder, deserializeAddress, toMeshUtxo, type Cip30WalletApi, type PartEntry, type UTxO } from "@meshsdk/core";
-import { claimParts } from "@contracts-library/meshjs";
+import { claimParts, vestedQuantity } from "@contracts-library/meshjs";
 import {
   buyParts,
   chainNow,
@@ -13,6 +13,7 @@ import {
   readFeeSettings,
   settleParts,
   type Auction,
+  type AuctionDatum,
   type Deployment,
 } from "../../off-chain/src/taper.ts";
 
@@ -33,6 +34,7 @@ const provider = __CHAIN_PROVIDER__ === "blockfrost" ? new BlockfrostProvider(ch
 const builder = new TxBuilder({ network, provider });
 
 const explorer = (hash: string) => `https://${network}.cardanoscan.io/transaction/${hash}`;
+const policyLink = (policy: string) => `https://${network}.cardanoscan.io/tokenPolicy/${policy}`;
 
 let api: Cip30WalletApi | null = null;
 let me = "";
@@ -46,35 +48,94 @@ const ascii = (hex: string) => {
   const text = hex.match(/../g)?.map((b) => String.fromCharCode(parseInt(b, 16))).join("") ?? "";
   return /^[\x20-\x7e]+$/.test(text) ? text : hex;
 };
-const when = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const when = (t: number) => new Date(t).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
+const lovelace = (a: number) => BigInt(Math.round(a * 1e6));
+const countdown = (ms: number) => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  const [d, h, m] = [Math.floor(s / 86400), Math.floor((s % 86400) / 3600), Math.floor((s % 3600) / 60)];
+  return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : s >= 120 ? `${m} min` : `${s} s`;
+};
 const span = (ms: number) => {
   const m = Math.round(ms / 60_000);
   return m < 120 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`;
 };
 
-function status(message: string, kind: "info" | "error" = "info", hash?: string) {
+function status(message: string, kind: "info" | "error" | "busy" | "ok" = "info", hash?: string) {
   const el = $("status");
-  el.className = kind === "error" ? "error" : "";
-  el.innerHTML = esc(message) + (hash ? ` <a href="${explorer(hash)}" target="_blank" rel="noreferrer">View transaction</a>` : "");
+  el.className = kind === "info" ? "" : kind;
+  el.innerHTML =
+    esc(message) +
+    (kind === "busy" ? ` <span class="elapsed" aria-hidden="true"></span>` : "") +
+    (hash ? ` <a href="${explorer(hash)}" target="_blank" rel="noreferrer">View transaction</a>` : "");
+}
+
+// One transaction at a time: a second one built now would spend the same wallet outputs.
+let busy = false;
+let sentHash: string | undefined;
+let feeBps: number | undefined;
+
+function syncButtons() {
+  document.querySelectorAll<HTMLButtonElement>("button[data-tx]").forEach((b) => (b.disabled = busy || b.hasAttribute("data-blocked")));
+}
+
+// Wallet and MeshJS errors, in words a buyer can act on.
+function explain(e: unknown): string {
+  const err = (e ?? {}) as { code?: unknown; info?: unknown; message?: unknown };
+  const text = String(err.message ?? err.info ?? e);
+  const code = err.code;
+  if (code === "SIGN_DECLINED") return "You declined in your wallet, so nothing was sent.";
+  if (code === "INSUFFICIENT_FUNDS") return "Your wallet doesn't hold enough for this, counting fees and the ADA that goes into locks.";
+  if (code === "NETWORK_MISMATCH") return `Your wallet is on another network. Switch it to ${network}.`;
+  if (code === "INSUFFICIENT_COLLATERAL" || code === "INVALID_COLLATERAL")
+    return "Your wallet needs collateral for script transactions. Turn it on (5 ADA) in the wallet's settings.";
+  if (code === "UTXO_NOT_FOUND" || /BadInputs|already spent|UTxO not found/i.test(text)) return "Another transaction used this first. The list is refreshed; try again.";
+  if (code === "EVALUATION_FAILED" || code === "SCRIPT_FAILED")
+    return "The Taper validator refused it: the auction may have just sold out or ended, or another transaction got there first. The list is refreshed; try again.";
+  // Raw CIP-30 refusals carry numeric codes (2: user declined to sign, -3: refused).
+  if (typeof code !== "string" && (code === 2 || code === -3 || /declin|reject|cancel/i.test(text))) return "You declined in your wallet, so nothing was sent.";
+  return text.slice(0, 300);
 }
 
 async function submit(label: string, parts: PartEntry[]) {
   if (!api) throw new Error("Connect a wallet first.");
-  status(`${label}: building and checking the transaction…`);
+  status(`${label}: building and checking the transaction…`, "busy");
   const built = await builder.build(parts, { payer: api });
-  status(`${label}: waiting for your wallet's signature…`);
+  status(`${label}: waiting for your wallet's signature…`, "busy");
   await built.sign();
   await built.submit();
-  status(`${label}: submitted. It appears here once a block includes it.`, "info", built.txHash);
-  setTimeout(refresh, 25_000);
+  sentHash = built.txHash;
+  status(`${label}: sent. Waiting for a block, usually under a minute…`, "busy", built.txHash);
+  const sent = Date.now();
+  const timer = setInterval(() => {
+    const el = document.querySelector("#status .elapsed");
+    if (el) el.textContent = `${Math.round((Date.now() - sent) / 1000)} s`;
+  }, 1_000);
+  try {
+    await built.awaitInclusion({ timeoutMs: 300_000 });
+  } finally {
+    clearInterval(timer);
+  }
+  status(`${label}: confirmed in a block.`, "ok", built.txHash);
+  setTimeout(refresh, 15_000); // the provider's address index can trail its transaction index
 }
 
 async function act(label: string, f: () => Promise<PartEntry[]>) {
+  if (busy) return;
+  busy = true;
+  sentHash = undefined;
+  syncButtons();
   try {
     await submit(label, await f());
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    status(`${label} failed: ${msg.slice(0, 300)}`, "error");
+    console.error(e);
+    if ((e as { code?: unknown }).code === "CONFIRM_TIMEOUT")
+      status(`${label}: sent, but not seen in a block after 5 minutes. It may still land; check the explorer.`, "error", sentHash);
+    else status(`${label} failed. ${explain(e)}`, "error", sentHash);
+  } finally {
+    busy = false;
+    syncButtons();
+    await refresh();
+    await renderTokens();
   }
 }
 
@@ -85,7 +146,9 @@ type Injected = { name: string; icon: string; apiVersion?: string; enable(): Pro
 function renderWallet() {
   const slot = $("wallet-slot");
   if (api) {
-    slot.innerHTML = `<button class="ghost" disabled>${esc(me.slice(0, 12))}…${esc(me.slice(-6))}</button>`;
+    slot.innerHTML = `<span class="addr" title="${esc(me)}">${esc(me.slice(0, 12))}…${esc(me.slice(-6))}</span><button class="ghost" data-tx data-disconnect>Disconnect</button>`;
+    slot.querySelector("[data-disconnect]")!.addEventListener("click", disconnect);
+    syncButtons();
     return;
   }
   const injected = Object.entries((window as unknown as { cardano?: Record<string, Injected> }).cardano ?? {}).filter(
@@ -109,55 +172,103 @@ function renderWallet() {
         renderWallet();
         renderAuctions();
         await renderLocks();
+        await renderTokens();
       } catch (e) {
-        status(e instanceof Error ? e.message : String(e), "error");
+        status(`Couldn't connect. ${explain(e)}`, "error");
       }
     }),
   );
 }
 
+// CIP-30 has no disconnect call: the page forgets the wallet, so another can connect.
+function disconnect() {
+  [api, me, myKey, holdings, mine, locksKey] = [null, "", "", {}, [], ""];
+  status("Disconnected. Connect a wallet to buy, settle or claim.");
+  renderWallet();
+  renderAuctions(true);
+  $("locks").innerHTML = `<p class="muted">Connect a wallet to see tokens you bought and raises you're owed.</p>`;
+  $("n-locks").textContent = "";
+  const select = $<HTMLSelectElement>("unit");
+  select.innerHTML = `<option value="">Connect a wallet to choose a token</option>`;
+  select.disabled = true;
+  updatePreview();
+}
+
 // ------------------------------------------------------------- auctions
+
+const [CW, CH, FLOOR_Y, BASE_Y] = [280, 150, 110, 128];
+function geom(d: AuctionDatum) {
+  const x = (t: number) => 10 + ((t - d.startTime) / (d.endTime - d.startTime)) * (CW - 20);
+  const y = (p: bigint) => 26 + (1 - Number(p - d.floorPrice) / Math.max(1, Number(d.startPrice - d.floorPrice))) * (FLOOR_Y - 26);
+  return { x, y, at: (now: number) => Math.min(Math.max(now, d.startTime), d.endTime) };
+}
 
 function curve(a: Auction, now: number): string {
   const d = a.datum;
-  const [w, h, pad] = [260, 120, 14];
-  const x = (t: number) => pad + ((t - d.startTime) / (d.endTime - d.startTime)) * (w - 2 * pad);
-  const y = (p: bigint) => pad + (1 - Number(p - d.floorPrice) / Math.max(1, Number(d.startPrice - d.floorPrice))) * (h - 2 * pad - 14);
-  const t = Math.min(Math.max(now, d.startTime), d.endTime);
-  return `<svg class="curve" viewBox="0 0 ${w} ${h}" role="img" aria-label="Price falls from ${ada(d.startPrice)} to ${ada(d.floorPrice)} per lot">
-    <line class="axis" x1="${pad}" y1="${h - 14}" x2="${w - pad}" y2="${h - 14}" />
-    <line class="path" x1="${x(d.startTime)}" y1="${y(d.startPrice)}" x2="${x(d.endTime)}" y2="${y(d.floorPrice)}" />
-    <line class="past" x1="${x(d.startTime)}" y1="${y(d.startPrice)}" x2="${x(t)}" y2="${y(priceAt(d, t))}" />
-    <circle cx="${x(t)}" cy="${y(priceAt(d, t))}" r="5" fill="var(--ink)" />
-    <text x="${pad}" y="${h - 2}">start</text><text x="${w - pad}" y="${h - 2}" text-anchor="end">end</text>
+  const { x, y, at } = geom(d);
+  const [x0, x1, yS, yF, t] = [x(d.startTime), x(d.endTime), y(d.startPrice), y(d.floorPrice), at(now)];
+  const live = now > d.startTime && now < d.endTime;
+  return `<svg class="curve" viewBox="0 0 ${CW} ${CH}" role="img" aria-label="Price falls from ${ada(d.startPrice)} to ${ada(d.floorPrice)} per lot">
+    <polygon class="area" points="${x0},${yS} ${x1},${yF} ${x1},${BASE_Y} ${x0},${BASE_Y}" />
+    <line class="axis" x1="${x0}" y1="${BASE_Y}" x2="${x1}" y2="${BASE_Y}" />
+    <line class="floor" x1="${x0}" y1="${yF}" x2="${x1}" y2="${yF}" />
+    <line class="path" x1="${x0}" y1="${yS}" x2="${x1}" y2="${yF}" />
+    <line class="past" x1="${x0}" y1="${yS}" x2="${x(t)}" y2="${y(priceAt(d, t))}" />
+    ${live ? `<circle class="pulse" cx="${x(t)}" cy="${y(priceAt(d, t))}" r="5" />` : ""}
+    <circle class="dot" cx="${x(t)}" cy="${y(priceAt(d, t))}" r="4.5" />
+    <text x="${x0}" y="${yS - 9}">${ada(d.startPrice)}</text>
+    <text x="${x1}" y="${yF + 13}" text-anchor="end">floor ${ada(d.floorPrice)}</text>
+    <text x="${x0}" y="${CH - 6}">start</text><text x="${x1}" y="${CH - 6}" text-anchor="end">end</text>
   </svg>`;
+}
+
+function moveCurve(svg: Element, d: AuctionDatum, now: number) {
+  const { x, y, at } = geom(d);
+  const [cx, cy] = [String(x(at(now))), String(y(priceAt(d, at(now))))];
+  svg.querySelector(".past")?.setAttribute("x2", cx);
+  svg.querySelector(".past")?.setAttribute("y2", cy);
+  svg.querySelectorAll(".dot, .pulse").forEach((c) => (c.setAttribute("cx", cx), c.setAttribute("cy", cy)));
+}
+
+const stateOf = (a: Auction, now: number) =>
+  now < a.datum.startTime ? "soon" : now >= a.datum.endTime || a.remaining === 0n ? "over" : "live";
+
+function timeLeft(a: Auction, now: number): string {
+  const state = stateOf(a, now);
+  if (state === "soon") return `Starts in ${countdown(a.datum.startTime - now)}`;
+  if (state === "live") return `Ends in ${countdown(a.datum.endTime - now)}`;
+  return a.remaining === 0n ? "Sold out" : `Ended ${when(a.datum.endTime)}`;
 }
 
 function auctionCard(a: Auction, now: number): string {
   const d = a.datum;
-  const over = now >= d.endTime || a.remaining === 0n;
+  const state = stateOf(a, now);
+  const over = state === "over";
   const left = a.remaining / d.lotSize;
-  const state = now < d.startTime ? "starting soon" : over ? "over" : "live";
-  return `<article class="auction" data-nft="${esc(a.nft)}">
+  const sold = d.totalLots - left;
+  const soldPct = Number((sold * 100n) / (d.totalLots > 0n ? d.totalLots : 1n));
+  return `<article class="auction" data-nft="${esc(a.nft)}" data-state="${state}">
     <div>
-      <span class="tag ${over ? "over" : "live"}">${state}</span>
+      <span class="tag ${over ? "over" : "live"}">${state === "soon" ? "starting soon" : state}</span>
       <h3>${esc(ascii(d.tokenName))}</h3>
-      <div class="hint">${esc(d.tokenPolicy.slice(0, 16))}…</div>
-      <div class="price" data-price>${ada(priceAt(d, now))} <small>per lot of ${d.lotSize}</small></div>
+      <div class="price" data-price>${ada(priceAt(d, now))} <small>per lot of ${d.lotSize.toLocaleString("en")}</small></div>
+      <div class="hint" data-left>${timeLeft(a, now)}</div>
       <dl>
-        <dt>Lots left</dt><dd>${left} of ${d.totalLots}</dd>
+        <dt>Lots</dt><dd>${sold} of ${d.totalLots} sold, ${left} left<span class="bar" aria-hidden="true"><span style="width:${soldPct}%"></span></span></dd>
         <dt>Price</dt><dd>${ada(d.startPrice)} falling to ${ada(d.floorPrice)}, ${when(d.startTime)} to ${when(d.endTime)}</dd>
         <dt>Buyers' tokens</dt><dd>vest linearly over ${span(d.buyerVesting.end - d.buyerVesting.start)} from ${when(d.buyerVesting.start)}</dd>
         <dt>Seller's raise</dt><dd>vests over ${span(d.raiseVesting.end - d.raiseVesting.start)}, raised so far ${ada(a.lovelace - d.deposit)}</dd>
         <dt>Protocol fee</dt><dd>${d.feeBps / 100}% of the raise, fixed at creation</dd>
+        <dt>On chain</dt><dd><a href="${policyLink(d.tokenPolicy)}" target="_blank" rel="noreferrer">token policy</a> · <a href="${explorer(a.utxo.input.txHash)}" target="_blank" rel="noreferrer">auction's latest transaction</a></dd>
       </dl>
       <div class="actions">
         ${
           over
-            ? `<button data-settle>Settle</button><span class="hint">Anyone can settle. The raise can only go to the seller's vesting lock.</span>`
-            : `<label class="hint" style="min-width:0">Lots<input type="number" min="1" max="${left}" value="1" data-lots /></label>
-               <button data-buy ${api && now >= d.startTime ? "" : "disabled"}>Buy</button>
-               <span class="hint">You pay the price as of the latest block, a little above the price shown at most.</span>`
+            ? `<button data-tx data-settle ${api ? "" : "data-blocked"}>Settle</button>
+               <span class="hint">${api ? "" : "Connect a wallet to settle. "}Anyone can settle. The raise can only go to the seller's vesting lock.</span>`
+            : `<label class="hint" style="min-width:0">Lots<input type="number" min="1" max="${left}" step="1" value="1" data-lots /></label>
+               <button data-tx data-buy>Buy</button>
+               <p class="hint total" data-total></p>`
         }
       </div>
     </div>
@@ -165,9 +276,37 @@ function auctionCard(a: Auction, now: number): string {
   </article>`;
 }
 
-function renderAuctions() {
+const buyReason = (a: Auction, now: number) =>
+  !api ? "Connect a wallet to buy." : now < a.datum.startTime ? `Opens ${when(a.datum.startTime)}.` : "";
+
+function updateBuy(card: HTMLElement, a: Auction, now: number) {
+  const button = card.querySelector<HTMLButtonElement>("[data-buy]");
+  if (!button) return;
+  const raw = card.querySelector<HTMLInputElement>("[data-lots]")!.value.trim();
+  const left = a.remaining / a.datum.lotSize;
+  const lots = /^\d+$/.test(raw) ? BigInt(raw) : 0n;
+  const reason = buyReason(a, now) || (lots < 1n || lots > left ? `Choose between 1 and ${left} lots.` : "");
+  card.querySelector("[data-total]")!.innerHTML = reason
+    ? esc(reason)
+    : `<strong>Total ${ada(priceAt(a.datum, now) * lots)}</strong> for ${lots} lot${lots === 1n ? "" : "s"}, charged at the latest block's price (a little higher at most). ` +
+      `You also put 2 ADA in your vesting lock, returned when you claim, and pay about 0.5 ADA network fee.`;
+  button.toggleAttribute("data-blocked", reason !== "");
+  button.disabled = busy || reason !== "";
+}
+
+let auctionsKey = "";
+
+function renderAuctions(force = false) {
   const el = $("auctions");
   const now = Date.now();
+  $("n-auctions").textContent = dep ? String(auctions.length) : "";
+  const key = [me, ...auctions.map((a) => `${a.utxo.input.txHash}#${a.utxo.input.outputIndex}:${stateOf(a, now)}`)].join("|");
+  if (!force && key === auctionsKey && el.querySelector("article")) return;
+  auctionsKey = key;
+  const typed = new Map([...el.querySelectorAll<HTMLInputElement>("[data-lots]")].map((i) => [i.closest("article")!.dataset.nft!, i.value]));
+  const active = document.activeElement as HTMLElement | null;
+  const focusNft = active?.closest("article")?.getAttribute("data-nft");
+  const focusSel = active?.matches("[data-lots]") ? "[data-lots]" : active?.matches("[data-buy]") ? "[data-buy]" : null;
   if (!dep) {
     el.innerHTML = `<p class="muted">No deployment record for ${network}. Run <code>just -f off-chain/Justfile deploy</code> first.</p>`;
     return;
@@ -179,6 +318,11 @@ function renderAuctions() {
   el.innerHTML = auctions.map((a) => auctionCard(a, now)).join("");
   el.querySelectorAll<HTMLElement>("article").forEach((card) => {
     const a = auctions.find((x) => x.nft === card.dataset.nft)!;
+    const lotsInput = card.querySelector<HTMLInputElement>("[data-lots]");
+    if (lotsInput && typed.has(a.nft)) lotsInput.value = typed.get(a.nft)!;
+    if (focusSel && focusNft === a.nft) card.querySelector<HTMLElement>(focusSel)?.focus();
+    updateBuy(card, a, now);
+    card.querySelector("[data-lots]")?.addEventListener("input", () => updateBuy(card, a, Date.now()));
     card.querySelector("[data-buy]")?.addEventListener("click", () => {
       const lots = BigInt(card.querySelector<HTMLInputElement>("[data-lots]")!.value || "1");
       void act("Buy", async () => {
@@ -198,25 +342,66 @@ function renderAuctions() {
       });
     });
   });
+  syncButtons();
 }
 
-// Prices fall continuously, so the displayed price and curve move every second.
+// Prices fall continuously, so the price, curve, countdown and claimable amounts move every second.
 function tick() {
   const now = Date.now();
-  document.querySelectorAll<HTMLElement>("article.auction").forEach((card) => {
+  for (const card of document.querySelectorAll<HTMLElement>("article.auction")) {
     const a = auctions.find((x) => x.nft === card.dataset.nft);
-    if (!a) return;
-    card.querySelector("[data-price]")!.innerHTML = `${ada(priceAt(a.datum, now))} <small>per lot of ${a.datum.lotSize}</small>`;
-    card.querySelector(".curve")!.outerHTML = curve(a, now);
-  });
+    if (!a) continue;
+    if (card.dataset.state !== stateOf(a, now)) {
+      renderAuctions();
+      break;
+    }
+    card.querySelector("[data-price]")!.innerHTML = `${ada(priceAt(a.datum, now))} <small>per lot of ${a.datum.lotSize.toLocaleString("en")}</small>`;
+    card.querySelector("[data-left]")!.textContent = timeLeft(a, now);
+    moveCurve(card.querySelector(".curve")!, a.datum, now);
+    updateBuy(card, a, now);
+  }
+  tickLocks(now);
 }
 
 // ------------------------------------------------------------- locks
 
+type Lock = { u: UTxO; d: ReturnType<typeof lockDatumFromCbor> };
+let mine: Lock[] = [];
+let locksKey = "";
+
+// What a claim would release now: vested so far (library formula) less what was already claimed.
+function claimable({ u, d }: Lock, now: number): { text: string; pct: number; any: boolean } {
+  if (now <= d.startTime) return { text: `Vesting starts ${when(d.startTime)}.`, pct: 0, any: false };
+  const pct = Math.min(100, ((now - d.startTime) / (d.endTime - d.startTime)) * 100);
+  let any = false;
+  const amounts = d.vesting.map((v) => {
+    const unit = v.policyId ? v.policyId + v.assetName : "lovelace";
+    const held = BigInt(u.output.amount.find((x) => x.unit === unit)?.quantity ?? "0");
+    const free = vestedQuantity(v.total, d.startTime, d.endTime, now) - (v.total - (held < v.total ? held : v.total));
+    const amount = free > 0n ? free : 0n;
+    any ||= amount > 0n;
+    return v.policyId ? `${amount.toLocaleString("en")} ${esc(ascii(v.assetName))}` : ada(amount);
+  });
+  return { text: `<strong>${amounts.join(", ")}</strong> claimable now · ${Math.floor(pct)}% vested, fully by ${when(d.endTime)}`, pct, any };
+}
+
+function tickLocks(now: number) {
+  document.querySelectorAll<HTMLElement>("[data-lock]").forEach((row) => {
+    const lock = mine[Number(row.dataset.lock)];
+    if (!lock) return;
+    const c = claimable(lock, now);
+    row.querySelector("[data-claimable]")!.innerHTML = c.text;
+    row.querySelector<HTMLElement>("[data-vested]")!.style.width = `${c.pct}%`;
+    const b = row.querySelector<HTMLButtonElement>("[data-claim]")!;
+    b.toggleAttribute("data-blocked", !c.any);
+    b.disabled = busy || !c.any;
+  });
+}
+
 async function renderLocks() {
   const el = $("locks");
   if (!api || !dep) return;
-  const mine = (await provider.fetchAddressUTxOs(dep.vestingAddress)).flatMap((u: UTxO) => {
+  mine = (await provider.fetchAddressUTxOs(dep.vestingAddress)).flatMap((u: UTxO) => {
     try {
       const d = lockDatumFromCbor(u.output.plutusData ?? "");
       return d.beneficiary.hash === myKey ? [{ u, d }] : [];
@@ -224,17 +409,24 @@ async function renderLocks() {
       return [];
     }
   });
+  $("n-locks").textContent = String(mine.length);
+  const key = [me, ...mine.map(({ u }) => `${u.input.txHash}#${u.input.outputIndex}`)].join("|");
+  if (key === locksKey && (mine.length === 0 || el.querySelector("[data-lock]"))) return tickLocks(Date.now());
+  locksKey = key;
   if (mine.length === 0) {
     el.innerHTML = `<p class="muted">No vesting locks for this wallet.</p>`;
     return;
   }
-  const now = Date.now();
   el.innerHTML = mine
     .map(({ u, d }, i) => {
-      const what = d.vesting.map((v) => (v.policyId ? `${v.total} ${esc(ascii(v.assetName))}` : ada(v.total))).join(", ");
-      const progress = Math.min(100, Math.max(0, Math.round(((now - d.startTime) / (d.endTime - d.startTime)) * 100)));
-      return `<div class="lock"><div><strong>${what}</strong> <span class="hint">${d.vesting[0].policyId ? "bought tokens" : "auction raise"}, ${progress}% vested, fully by ${when(d.endTime)}</span><br /><code class="hint">${u.input.txHash.slice(0, 16)}…#${u.input.outputIndex}</code></div>
-        <button data-claim="${i}" ${now > d.startTime ? "" : "disabled"}>Claim vested</button></div>`;
+      const what = d.vesting.map((v) => (v.policyId ? `${v.total.toLocaleString("en")} ${esc(ascii(v.assetName))}` : ada(v.total))).join(", ");
+      return `<div class="lock" data-lock="${i}"><div class="lock-main">
+          <div><strong>${what}</strong> <span class="hint">${d.vesting[0].policyId ? "bought tokens" : "auction raise"}</span></div>
+          <span class="bar" aria-hidden="true"><span data-vested></span></span>
+          <div class="hint" data-claimable></div>
+          <a class="hint mono" href="${explorer(u.input.txHash)}" target="_blank" rel="noreferrer">${u.input.txHash.slice(0, 16)}…#${u.input.outputIndex}</a>
+        </div>
+        <button data-tx data-claim="${i}">Claim vested</button></div>`;
     })
     .join("");
   el.querySelectorAll<HTMLButtonElement>("[data-claim]").forEach((b) =>
@@ -243,9 +435,81 @@ async function renderLocks() {
       void act("Claim", async () => claimParts({ vestingUtxo: u, datum: d, validFrom: await chainNow(provider, builder) }));
     }),
   );
+  tickLocks(Date.now());
+  syncButtons();
 }
 
 // ------------------------------------------------------------- create
+
+let holdings: Record<string, bigint> = {};
+
+async function renderTokens() {
+  if (!api) return;
+  const select = $<HTMLSelectElement>("unit");
+  try {
+    const { utxos } = await builder.readPayer(api);
+    holdings = {};
+    for (const u of utxos) for (const [unit, q] of Object.entries(u.value)) if (unit !== "lovelace") holdings[unit] = (holdings[unit] ?? 0n) + q;
+  } catch (e) {
+    status(`Couldn't read the wallet's tokens. ${explain(e)}`, "error");
+    return;
+  }
+  const units = Object.keys(holdings).sort((x, y) => ascii(x.slice(56)).localeCompare(ascii(y.slice(56))));
+  const keep = select.value;
+  select.innerHTML =
+    units.length === 0
+      ? `<option value="">No tokens in this wallet</option>`
+      : `<option value="">Choose a token</option>` +
+        units.map((u) => `<option value="${u}">${esc(ascii(u.slice(56)) || "(no name)")} · ${holdings[u].toLocaleString("en")} held · ${u.slice(0, 8)}…</option>`).join("");
+  select.disabled = units.length === 0;
+  if (keep && holdings[keep] !== undefined) select.value = keep;
+  updatePreview();
+}
+
+function updatePreview() {
+  const form = $<HTMLFormElement>("create");
+  const f = new FormData(form);
+  const n = (k: string) => Number(f.get(k));
+  const unit = String(f.get("unit") ?? "");
+  const name = (unit && ascii(unit.slice(56))) || "tokens";
+  const [lotSize, lots, start, floor, minutes] = [n("lotSize"), n("lots"), n("startAda"), n("floorAda"), n("minutes")];
+  const whole = Number.isInteger(lotSize) && Number.isInteger(lots) && lotSize >= 1 && lots >= 1;
+  const need = whole ? BigInt(lotSize) * BigInt(lots) : 0n;
+  const held = holdings[unit] ?? 0n;
+  const problem = !api
+    ? "Connect a wallet to start an auction."
+    : !unit
+      ? "Choose the token to sell."
+      : !whole
+        ? "Tokens per lot and lots must be whole numbers, 1 or more."
+        : !(floor > 0 && start >= floor)
+          ? "The start price must be at or above the floor price, and both above 0."
+          : !(minutes >= 1)
+            ? "The duration must be at least 1 minute."
+            : !(n("buyerVest") >= 1 && n("raiseVest") >= 1)
+              ? "Both vesting periods must be at least 1 minute."
+            : held < need
+              ? `This sells ${need.toLocaleString("en")} ${name}, but the wallet holds ${held.toLocaleString("en")}.`
+              : "";
+  const button = form.querySelector<HTMLButtonElement>("button[type=submit]")!;
+  button.toggleAttribute("data-blocked", problem !== "");
+  button.disabled = busy || problem !== "";
+  if (problem) {
+    $("preview").innerHTML = `<p class="hint">${esc(problem)}</p>`;
+    return;
+  }
+  const now = Date.now();
+  const sketch = { datum: { startTime: now, endTime: now + minutes * 60_000, startPrice: lovelace(start), floorPrice: lovelace(floor) } } as unknown as Auction;
+  const fmt = (x: number) => x.toLocaleString("en", { maximumFractionDigits: 6 });
+  $("preview").innerHTML = `<div>${curve(sketch, now)}</div>
+    <p>Sells <strong>${need.toLocaleString("en")} ${esc(name)}</strong> in ${fmt(lots)} lots of ${fmt(lotSize)}. The price falls from ${fmt(start)} to ${fmt(floor)} ADA per lot over ${span(minutes * 60_000)}.
+    If every lot sells, the raise is between ${fmt(floor * lots)} and ${fmt(start * lots)} ADA${feeBps === undefined ? "" : `, less the ${feeBps / 100}% fee`}.
+    Buyers' tokens vest over ${span(n("buyerVest") * 60_000)} and your raise over ${span(n("raiseVest") * 60_000)}, both from the end.
+    You lock the tokens and a 3 ADA deposit, returned at settlement.</p>`;
+}
+
+$("create").addEventListener("input", updatePreview);
+$("create").addEventListener("change", updatePreview);
 
 $("create").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -253,7 +517,6 @@ $("create").addEventListener("submit", (e) => {
   const n = (k: string) => Number(f.get(k));
   void act("Start auction", async () => {
     if (!api || !dep) throw new Error("Connect a wallet first.");
-    if (n("floorAda") > n("startAda")) throw new Error("The floor price can't be above the start price.");
     const settings = await readFeeSettings(provider, dep);
     const datum = newAuctionDatum({
       seller: keyCredential(me),
@@ -282,6 +545,8 @@ async function refresh() {
     renderAuctions();
     await renderLocks();
     const { fee } = await readFeeSettings(provider, dep);
+    feeBps = fee.feeBps;
+    updatePreview();
     $("fee-note").textContent = `Protocol fee: ${fee.feeBps / 100}% of the raise, read from the on-chain Settings instance and fixed for the auction's life (capped at 5% by the validator). You deposit 3 ADA, returned at settlement.`;
   } catch (e) {
     status(`Couldn't read the chain: ${e instanceof Error ? e.message : e}`, "error");
@@ -290,6 +555,7 @@ async function refresh() {
 
 $("network").textContent = network;
 renderWallet();
+updatePreview();
 // Some wallets inject window.cardano after the page's script runs: look again for a few seconds.
 let scans = 0;
 const rescan = setInterval(() => (api || ++scans > 5 ? clearInterval(rescan) : renderWallet()), 2_000);

@@ -23,19 +23,19 @@
 
     <main>
       <section aria-labelledby="h-auctions">
-        <h2 id="h-auctions">Auctions</h2>
-        <div id="auctions"><p class="muted">Loading…</p></div>
+        <h2 id="h-auctions">Auctions <span class="count" id="n-auctions"></span></h2>
+        <div id="auctions"><div class="skeleton" role="img" aria-label="Loading auctions"></div></div>
       </section>
 
       <section aria-labelledby="h-locks">
-        <h2 id="h-locks">Your vesting locks</h2>
+        <h2 id="h-locks">Your vesting locks <span class="count" id="n-locks"></span></h2>
         <div id="locks"><p class="muted">Connect a wallet to see tokens you bought and raises you're owed.</p></div>
       </section>
 
       <section aria-labelledby="h-create">
         <h2 id="h-create">Start an auction</h2>
         <form id="create">
-          <label>Token unit <span class="hint">policy id + asset name, hex</span><input name="unit" required pattern="[0-9a-fA-F]{56,120}" /></label>
+          <label>Token to sell<select name="unit" id="unit" required disabled><option value="">Connect a wallet to choose a token</option></select></label>
           <div class="row">
             <label>Tokens per lot<input name="lotSize" type="number" min="1" value="100" required /></label>
             <label>Lots<input name="lots" type="number" min="1" value="10" required /></label>
@@ -49,8 +49,9 @@
             <label>Buyers' tokens vest over, minutes<input name="buyerVest" type="number" min="1" value="60" required /></label>
             <label>Your raise vests over, minutes<input name="raiseVest" type="number" min="1" value="120" required /></label>
           </div>
+          <div id="preview" class="preview"></div>
           <p class="hint" id="fee-note"></p>
-          <button type="submit">Lock tokens and start</button>
+          <button type="submit" data-tx data-blocked disabled>Lock tokens and start</button>
         </form>
       </section>
     </main>
