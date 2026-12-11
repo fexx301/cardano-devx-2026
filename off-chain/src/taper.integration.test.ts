@@ -201,8 +201,10 @@ const quantity = (u: UTxO[], unit: string) =>
 
   it("REFUSES a buy that underpays by one lovelace", async () => {
     const a = await auction(nfts[0]);
-    const honest = buyParts({ deployment: dep, auction: a, lots: 1n, buyer: keyCredential(buyer.address), now: await chainNow(provider, builder), clock: builder });
-    const r = buyParts({ deployment: dep, auction: a, lots: 1n, buyer: keyCredential(buyer.address), now: await chainNow(provider, builder), clock: builder, overridePayment: honest.cost - 1n });
+    // One clock reading for both: a block landing between two reads lowers the price, and cost − 1 would no longer underpay.
+    const now = await chainNow(provider, builder);
+    const honest = buyParts({ deployment: dep, auction: a, lots: 1n, buyer: keyCredential(buyer.address), now, clock: builder });
+    const r = buyParts({ deployment: dep, auction: a, lots: 1n, buyer: keyCredential(buyer.address), now, clock: builder, overridePayment: honest.cost - 1n });
     console.log("underpay:", (await refused(buyer, r.parts)).slice(0, 160));
   }, 60_000);
 
