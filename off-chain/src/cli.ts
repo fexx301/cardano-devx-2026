@@ -15,6 +15,7 @@ import {
   launchFeeSettingsParts,
   listAuctions,
   lockDatumFromCbor,
+  MIN_LOCK_LOVELACE,
   newAuctionDatum,
   priceAt,
   readFeeSettings,
@@ -176,7 +177,7 @@ async function main([cmd = "status", ...args]: string[]): Promise<void> {
       const u: UTxO | undefined = (await ctx.provider.fetchUTxOs(txHash, Number(ix)))[0];
       if (!u?.output.plutusData || u.output.address !== deployment(ctx).vestingAddress) throw new Error("No vesting lock at that output");
       const validFrom = await chainNow(ctx.provider, ctx.builder);
-      console.log(`claimed: ${await submit(ctx, claimParts({ vestingUtxo: u, datum: lockDatumFromCbor(u.output.plutusData), validFrom }))}`);
+      console.log(`claimed: ${await submit(ctx, claimParts({ vestingUtxo: u, datum: lockDatumFromCbor(u.output.plutusData), validFrom, minUtxoLovelace: MIN_LOCK_LOVELACE }))}`);
       return;
     }
     default:

@@ -8,6 +8,7 @@ import {
   keyCredential,
   listAuctions,
   lockDatumFromCbor,
+  MIN_LOCK_LOVELACE,
   newAuctionDatum,
   priceAt,
   readFeeSettings,
@@ -440,7 +441,7 @@ async function renderLocks() {
   el.querySelectorAll<HTMLButtonElement>("[data-claim]").forEach((b) =>
     b.addEventListener("click", () => {
       const { u, d } = mine[Number(b.dataset.claim)];
-      void act("Claim", async () => claimParts({ vestingUtxo: u, datum: d, validFrom: await chainNow(provider, builder) }));
+      void act("Claim", async () => claimParts({ vestingUtxo: u, datum: d, validFrom: await chainNow(provider, builder), minUtxoLovelace: MIN_LOCK_LOVELACE }));
     }),
   );
   tickLocks(Date.now());

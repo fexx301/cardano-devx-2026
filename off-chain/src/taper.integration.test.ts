@@ -26,6 +26,7 @@ import {
   launchFeeSettingsParts,
   listAuctions,
   lockDatumFromCbor,
+  MIN_LOCK_LOVELACE,
   readFeeSettings,
   settleParts,
   type Auction,
@@ -267,13 +268,13 @@ const quantity = (u: UTxO[], unit: string) =>
     const [txHash, ix] = lockRef.split("#");
     const [lock] = await provider.fetchUTxOs(txHash, Number(ix));
     const validFrom = await chainNow(provider, builder);
-    await run(buyer, claimParts({ vestingUtxo: lock, datum: lockDatumFromCbor(lock.output.plutusData!), validFrom }));
+    await run(buyer, claimParts({ vestingUtxo: lock, datum: lockDatumFromCbor(lock.output.plutusData!), validFrom, minUtxoLovelace: MIN_LOCK_LOVELACE }));
     expect(await poll(() => buyer.wallet.getUtxos().then((u) => quantity(u, unit)), (q) => q === 200n)).toBe(200n);
 
     const sellerLock = (await provider.fetchAddressUTxOs(dep.vestingAddress)).find(
       (u) => u.output.plutusData && lockDatumFromCbor(u.output.plutusData).beneficiary.hash === seller.key,
     )!;
-    await run(seller, claimParts({ vestingUtxo: sellerLock, datum: lockDatumFromCbor(sellerLock.output.plutusData!), validFrom: await chainNow(provider, builder) }));
+    await run(seller, claimParts({ vestingUtxo: sellerLock, datum: lockDatumFromCbor(sellerLock.output.plutusData!), validFrom: await chainNow(provider, builder), minUtxoLovelace: MIN_LOCK_LOVELACE }));
     const ours = (await poll(() => provider.fetchAddressUTxOs(dep.vestingAddress), () => true)).filter((u) => {
       const b = u.output.plutusData ? lockDatumFromCbor(u.output.plutusData).beneficiary.hash : "";
       return b === seller.key || b === buyer.key;

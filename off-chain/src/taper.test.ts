@@ -1,5 +1,5 @@
 import { serializeData } from "@meshsdk/core";
-import { settingsDatumToData } from "@contracts-library/meshjs";
+import { claimParts, settingsDatumToData } from "@contracts-library/meshjs";
 import { describe, expect, it } from "vitest";
 import {
   auctionDatumFromCbor,
@@ -7,6 +7,7 @@ import {
   credentialAddress,
   feeConfigFromSettingsCbor,
   feeConfigToData,
+  MIN_LOCK_LOVELACE,
   priceAt,
   settlement,
   type AuctionDatum,
@@ -78,5 +79,20 @@ describe("datum encoding", () => {
     expect(credentialAddress({ kind: "key", hash: "00".repeat(28) }, 0)).toBe(
       "addr_test1vqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqd9tg5t",
     );
+  });
+});
+
+describe("claiming part of a lock", () => {
+  // The library defaults the remainder to 1.5 ada, below min-UTxO for a lock with tokens and an inline datum
+  // (preprod refused 1,500,000 < 1,689,520). Taper passes the 2 ada every lock it creates already holds.
+  it("keeps MIN_LOCK_LOVELACE in the remainder lock", () => {
+    const unit = d.tokenPolicy + d.tokenName;
+    const lock = { input: { txHash: "00".repeat(32), outputIndex: 0 },
+      output: { address: "addr_test1wq3dukum8kmu960hemu584wg5mnxwxf3zsege9nkya4ghvg0mmkaq", amount: [{ unit: "lovelace", quantity: "2000000" }, { unit, quantity: "1000" }] } };
+    const datum = { beneficiary: d.seller, locker: d.seller, vesting: [{ policyId: d.tokenPolicy, assetName: d.tokenName, total: 1000n }], startTime: 0, endTime: 1000, recoveryTime: 2000 };
+    const parts = claimParts({ vestingUtxo: lock, datum, validFrom: 500, minUtxoLovelace: MIN_LOCK_LOVELACE } as Parameters<typeof claimParts>[0]);
+    const out = parts.find((p) => p && typeof p === "object" && "kind" in p && p.kind === "output") as { output: { amount: { coin: bigint; multiasset: Record<string, Record<string, bigint>> } } };
+    expect(BigInt(out.output.amount.coin)).toBe(MIN_LOCK_LOVELACE);
+    expect(BigInt(out.output.amount.multiasset[d.tokenPolicy][d.tokenName])).toBe(500n);
   });
 });

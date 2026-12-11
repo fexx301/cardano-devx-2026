@@ -343,7 +343,8 @@ export async function chainNow(f: { fetchLatestBlock?(): Promise<{ slot: string 
 
 // ------------------------------------------------------------- transaction parts
 
-const MIN_LOCK_LOVELACE = 2_000_000n;
+/** Every lock Taper creates holds at least this; a partial claim keeps it in the remainder (same datum and assets, so it always covers min-UTxO). */
+export const MIN_LOCK_LOVELACE = 2_000_000n;
 const MIN_PAY_LOVELACE = 1_000_000n;
 
 /** Launch the fee Settings instance (library `launchParts`) with a FeeConfig value. */
