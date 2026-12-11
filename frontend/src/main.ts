@@ -32,6 +32,9 @@ const dep: Deployment | undefined = records[`../../deployments/${network}.json`]
 declare const __CHAIN_PROVIDER__: "blockfrost" | "koios";
 const chainUrl = `${location.origin}/chain`;
 const provider = __CHAIN_PROVIDER__ === "blockfrost" ? new BlockfrostProvider(chainUrl) : new KoiosProvider(chainUrl);
+// With a base URL Mesh always sends "Bearer <token>", even "Bearer undefined", which Koios refuses (403); the relay adds any real token.
+// shortcut: reaches into Mesh 2.0.1's private axios instance; recheck on a Mesh upgrade.
+if (provider instanceof KoiosProvider) delete (provider as unknown as { _axiosInstance: { defaults: { headers: Record<string, unknown> } } })._axiosInstance.defaults.headers.Authorization;
 const builder = new TxBuilder({ network, provider });
 
 const explorer = (hash: string) => `https://${network}.cardanoscan.io/transaction/${hash}`;
