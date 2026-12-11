@@ -23,3 +23,6 @@ off-chain/.env
 # OS
 .DS_Store
 Thumbs.db
+
+# Aiken writes a copy here; blueprint/plutus.json is the tracked one
+on-chain/plutus.json
