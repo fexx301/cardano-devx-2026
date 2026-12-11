@@ -18,6 +18,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { resolveNetwork } from "./node.js";
 import {
   buyParts,
+  chainNow,
   createParts,
   deploymentFor,
   feeSettingsScript,
@@ -182,7 +183,7 @@ const quantity = (u: UTxO[], unit: string) =>
 
   it("buys 2 lots at the curve price; the tokens land in a vesting lock for the buyer", async () => {
     const a = await auction(nfts[0]);
-    const r = buyParts({ deployment: dep, auction: a, lots: 2n, buyer: keyCredential(buyer.address), now: Date.now() - 3_000, clock: builder });
+    const r = buyParts({ deployment: dep, auction: a, lots: 2n, buyer: keyCredential(buyer.address), now: await chainNow(provider, builder), clock: builder });
     expect(r.price).toBeLessThan(base.startPrice);
     expect(r.price).toBeGreaterThan(base.floorPrice);
     const tx = await run(buyer, r.parts);
@@ -199,26 +200,26 @@ const quantity = (u: UTxO[], unit: string) =>
 
   it("REFUSES a buy that underpays by one lovelace", async () => {
     const a = await auction(nfts[0]);
-    const honest = buyParts({ deployment: dep, auction: a, lots: 1n, buyer: keyCredential(buyer.address), now: Date.now() - 3_000, clock: builder });
-    const r = buyParts({ deployment: dep, auction: a, lots: 1n, buyer: keyCredential(buyer.address), now: Date.now() - 3_000, clock: builder, overridePayment: honest.cost - 1n });
+    const honest = buyParts({ deployment: dep, auction: a, lots: 1n, buyer: keyCredential(buyer.address), now: await chainNow(provider, builder), clock: builder });
+    const r = buyParts({ deployment: dep, auction: a, lots: 1n, buyer: keyCredential(buyer.address), now: await chainNow(provider, builder), clock: builder, overridePayment: honest.cost - 1n });
     console.log("underpay:", (await refused(buyer, r.parts)).slice(0, 160));
   }, 60_000);
 
   it("REFUSES a buy that sends the tokens to someone else's lock", async () => {
     const a = await auction(nfts[0]);
-    const r = buyParts({ deployment: dep, auction: a, lots: 1n, buyer: keyCredential(buyer.address), now: Date.now() - 3_000, clock: builder, overrideLockBeneficiary: keyCredential(attacker.address) });
+    const r = buyParts({ deployment: dep, auction: a, lots: 1n, buyer: keyCredential(buyer.address), now: await chainNow(provider, builder), clock: builder, overrideLockBeneficiary: keyCredential(attacker.address) });
     console.log("diverted lock:", (await refused(buyer, r.parts)).slice(0, 160));
   }, 60_000);
 
   it("REFUSES a buy that takes the tokens liquid instead of locked", async () => {
     const a = await auction(nfts[0]);
-    const r = buyParts({ deployment: dep, auction: a, lots: 1n, buyer: keyCredential(buyer.address), now: Date.now() - 3_000, clock: builder, liquidTo: buyer.address });
+    const r = buyParts({ deployment: dep, auction: a, lots: 1n, buyer: keyCredential(buyer.address), now: await chainNow(provider, builder), clock: builder, liquidTo: buyer.address });
     console.log("liquid tokens:", (await refused(buyer, r.parts)).slice(0, 160));
   }, 60_000);
 
   it("REFUSES double satisfaction: two auctions paid, one lock counted twice", async () => {
     const [a1, a2] = [await auction(nfts[0]), await auction(nfts[1])];
-    const now = Date.now() - 3_000;
+    const now = await chainNow(provider, builder);
     const buyerCred = keyCredential(buyer.address);
     const first = buyParts({ deployment: dep, auction: a1, lots: 2n, buyer: buyerCred, now, clock: builder, tag: "1" });
     const second = buyParts({ deployment: dep, auction: a2, lots: 2n, buyer: buyerCred, now, clock: builder, tag: "2", shareLockWith: "1" });
@@ -227,21 +228,21 @@ const quantity = (u: UTxO[], unit: string) =>
 
   it("REFUSES settling early while supply is left", async () => {
     const a = await auction(nfts[0]);
-    const r = settleParts({ deployment: dep, auction: a, now: Date.now() - 3_000, clock: builder, sellerAddress: seller.address });
+    const r = settleParts({ deployment: dep, auction: a, now: await chainNow(provider, builder), clock: builder, sellerAddress: seller.address });
     console.log("early settle:", (await refused(attacker, r.parts)).slice(0, 160));
   }, 60_000);
 
   it("after the end: REFUSES a settle that pays the raise to the settler", async () => {
     await wait(Math.max(0, base.endTime + 6_000 - Date.now()));
     const a = await auction(nfts[0]);
-    const r = settleParts({ deployment: dep, auction: a, now: Date.now() - 3_000, clock: builder, sellerAddress: seller.address, overrideRaiseAddress: attacker.address });
+    const r = settleParts({ deployment: dep, auction: a, now: await chainNow(provider, builder), clock: builder, sellerAddress: seller.address, overrideRaiseAddress: attacker.address });
     console.log("diverted raise:", (await refused(attacker, r.parts)).slice(0, 160));
   }, 240_000);
 
   it("anyone settles: raise vests to the seller, fee to the operator, unsold tokens back", async () => {
     const a = await auction(nfts[0]);
     const operatorBefore = lovelace(await provider.fetchAddressUTxOs(operator.address));
-    const r = settleParts({ deployment: dep, auction: a, now: Date.now() - 3_000, clock: builder, sellerAddress: seller.address });
+    const r = settleParts({ deployment: dep, auction: a, now: await chainNow(provider, builder), clock: builder, sellerAddress: seller.address });
     const tx = await run(attacker, r.parts);
     const outs = await provider.fetchUTxOs(tx);
     const raiseLock = outs.find((u) => u.output.address === dep.vestingAddress)!;
@@ -255,7 +256,7 @@ const quantity = (u: UTxO[], unit: string) =>
 
     // The unsold second auction settles with no raise and no fee: everything goes back.
     const empty = await auction(nfts[1]);
-    const r2 = settleParts({ deployment: dep, auction: empty, now: Date.now() - 3_000, clock: builder, sellerAddress: seller.address });
+    const r2 = settleParts({ deployment: dep, auction: empty, now: await chainNow(provider, builder), clock: builder, sellerAddress: seller.address });
     expect([r2.raise, r2.fee]).toEqual([0n, 0n]);
     await run(seller, r2.parts);
     expect(await poll(() => listAuctions(provider, dep), (x) => x.length === 0)).toEqual([]);
@@ -265,14 +266,14 @@ const quantity = (u: UTxO[], unit: string) =>
     await wait(Math.max(0, base.buyerVesting.end + 3_000 - Date.now()));
     const [txHash, ix] = lockRef.split("#");
     const [lock] = await provider.fetchUTxOs(txHash, Number(ix));
-    const validFrom = Date.now() - 3_000;
+    const validFrom = await chainNow(provider, builder);
     await run(buyer, claimParts({ vestingUtxo: lock, datum: lockDatumFromCbor(lock.output.plutusData!), validFrom }));
     expect(await poll(() => buyer.wallet.getUtxos().then((u) => quantity(u, unit)), (q) => q === 200n)).toBe(200n);
 
     const sellerLock = (await provider.fetchAddressUTxOs(dep.vestingAddress)).find(
       (u) => u.output.plutusData && lockDatumFromCbor(u.output.plutusData).beneficiary.hash === seller.key,
     )!;
-    await run(seller, claimParts({ vestingUtxo: sellerLock, datum: lockDatumFromCbor(sellerLock.output.plutusData!), validFrom: Date.now() - 3_000 }));
+    await run(seller, claimParts({ vestingUtxo: sellerLock, datum: lockDatumFromCbor(sellerLock.output.plutusData!), validFrom: await chainNow(provider, builder) }));
     const ours = (await poll(() => provider.fetchAddressUTxOs(dep.vestingAddress), () => true)).filter((u) => {
       const b = u.output.plutusData ? lockDatumFromCbor(u.output.plutusData).beneficiary.hash : "";
       return b === seller.key || b === buyer.key;

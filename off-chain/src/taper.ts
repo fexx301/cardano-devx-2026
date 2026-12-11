@@ -331,6 +331,16 @@ export function readAuction(utxo: UTxO, d: Deployment): Auction | null {
 /** What the builders need to turn POSIX ms into the slots the ledger uses. */
 export type Clock = { slotAt(time: number): number; timeAt(slot: number): number };
 
+/**
+ * The time to start a transaction's validity from: the latest block's slot.
+ * The ledger refuses a start after its tip, and on preprod the tip trails the
+ * wall clock by up to a minute, so a start taken from the clock can be refused.
+ */
+export async function chainNow(f: { fetchLatestBlock?(): Promise<{ slot: string }> }, clock: Clock): Promise<number> {
+  if (!f.fetchLatestBlock) throw new Error("This provider can't report the chain tip");
+  return clock.timeAt(Number((await f.fetchLatestBlock()).slot));
+}
+
 // ------------------------------------------------------------- transaction parts
 
 const MIN_LOCK_LOVELACE = 2_000_000n;

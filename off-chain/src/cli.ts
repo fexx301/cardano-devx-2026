@@ -5,6 +5,7 @@ import { claimParts } from "@contracts-library/meshjs";
 
 import {
   buyParts,
+  chainNow,
   createParts,
   credentialAddress,
   deploymentFor,
@@ -37,8 +38,6 @@ import { createContextFromEnv, deploymentPath, loadDeployment, loadEnv } from ".
 //   npx tsx src/cli.ts claim <txHash#index>
 
 const MIN = 60_000;
-// Validity starts a few seconds back so a node tip behind the wall clock still accepts it.
-const TIP_LAG = 3_000;
 const ada = (l: bigint) => `${(Number(l) / 1e6).toLocaleString("en", { maximumFractionDigits: 6 })} ADA`;
 
 type Ctx = Awaited<ReturnType<typeof context>>;
@@ -146,7 +145,8 @@ async function main([cmd = "status", ...args]: string[]): Promise<void> {
     case "buy": {
       const dep = deployment(ctx);
       const a = await findAuction(ctx, dep, args[0]);
-      const r = buyParts({ deployment: dep, auction: a, lots: BigInt(args[1]), buyer: keyCredential(ctx.me), now: Date.now() - TIP_LAG, clock: ctx.builder });
+      const now = await chainNow(ctx.provider, ctx.builder);
+      const r = buyParts({ deployment: dep, auction: a, lots: BigInt(args[1]), buyer: keyCredential(ctx.me), now, clock: ctx.builder });
       console.log(`bought ${args[1]} lot(s) at ${ada(r.price)} (${ada(r.cost)}), tokens locked for you: ${await submit(ctx, r.parts)}`);
       return;
     }
@@ -155,7 +155,9 @@ async function main([cmd = "status", ...args]: string[]): Promise<void> {
       const a = await findAuction(ctx, dep, args[0]);
       // The seller's return keeps their stake part when they settle themselves.
       const sellerAddress = a.datum.seller.hash === myKey ? ctx.me : credentialAddress(a.datum.seller, ctx.env.networkId);
-      const r = settleParts({ deployment: dep, auction: a, now: Date.now() - TIP_LAG, clock: ctx.builder, sellerAddress });
+      const now = await chainNow(ctx.provider, ctx.builder);
+      if (now < a.datum.endTime && a.remaining > 0n) throw new Error(`The chain hasn't reached the end time (${new Date(a.datum.endTime).toISOString()}) yet; try again after the next block.`);
+      const r = settleParts({ deployment: dep, auction: a, now, clock: ctx.builder, sellerAddress });
       console.log(`settled: ${ada(r.raise)} vesting to the seller, fee ${ada(r.fee)}: ${await submit(ctx, r.parts)}`);
       return;
     }
@@ -173,7 +175,7 @@ async function main([cmd = "status", ...args]: string[]): Promise<void> {
       const [txHash, ix] = args[0].split("#");
       const u: UTxO | undefined = (await ctx.provider.fetchUTxOs(txHash, Number(ix)))[0];
       if (!u?.output.plutusData || u.output.address !== deployment(ctx).vestingAddress) throw new Error("No vesting lock at that output");
-      const validFrom = Date.now() - TIP_LAG;
+      const validFrom = await chainNow(ctx.provider, ctx.builder);
       console.log(`claimed: ${await submit(ctx, claimParts({ vestingUtxo: u, datum: lockDatumFromCbor(u.output.plutusData), validFrom }))}`);
       return;
     }

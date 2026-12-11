@@ -2,6 +2,7 @@ import { BlockfrostProvider, KoiosProvider, TxBuilder, deserializeAddress, toMes
 import { claimParts } from "@contracts-library/meshjs";
 import {
   buyParts,
+  chainNow,
   createParts,
   credentialAddress,
   keyCredential,
@@ -33,8 +34,6 @@ const provider = blockfrost
     new KoiosProvider(network, (koiosToken || undefined) as string);
 const builder = new TxBuilder({ network, provider });
 
-// Validity starts a few seconds back so a node tip behind the wall clock still accepts the transaction.
-const TIP_LAG = 3_000;
 const explorer = (hash: string) => `https://${network}.cardanoscan.io/transaction/${hash}`;
 
 let api: Cip30WalletApi | null = null;
@@ -160,7 +159,7 @@ function auctionCard(a: Auction, now: number): string {
             ? `<button data-settle>Settle</button><span class="hint">Anyone can settle. The raise can only go to the seller's vesting lock.</span>`
             : `<label class="hint" style="min-width:0">Lots<input type="number" min="1" max="${left}" value="1" data-lots /></label>
                <button data-buy ${api && now >= d.startTime ? "" : "disabled"}>Buy</button>
-               <span class="hint">You pay the price at the moment your transaction becomes valid.</span>`
+               <span class="hint">You pay the price as of the latest block, a little above the price shown at most.</span>`
         }
       </div>
     </div>
@@ -184,14 +183,20 @@ function renderAuctions() {
     const a = auctions.find((x) => x.nft === card.dataset.nft)!;
     card.querySelector("[data-buy]")?.addEventListener("click", () => {
       const lots = BigInt(card.querySelector<HTMLInputElement>("[data-lots]")!.value || "1");
-      void act("Buy", async () => buyParts({ deployment: dep, auction: a, lots, buyer: keyCredential(me), now: Date.now() - TIP_LAG, clock: builder }).parts);
+      void act("Buy", async () => {
+        const r = buyParts({ deployment: dep, auction: a, lots, buyer: keyCredential(me), now: await chainNow(provider, builder), clock: builder });
+        status(`Buy: ${lots} lot(s) at ${ada(r.price)} each, ${ada(r.cost)} in total (the price at the latest block).`);
+        return r.parts;
+      });
     });
     card.querySelector("[data-settle]")?.addEventListener("click", () => {
       void act("Settle", async () => {
         if (!api) throw new Error("Connect a wallet first.");
         // A seller settling keeps their stake part; anyone else returns the tokens to the seller's bare address.
         const sellerAddress = a.datum.seller.hash === myKey ? me : credentialAddress(a.datum.seller, dep.networkId);
-        return settleParts({ deployment: dep, auction: a, now: Date.now() - TIP_LAG, clock: builder, sellerAddress }).parts;
+        const now = await chainNow(provider, builder);
+        if (now < a.datum.endTime && a.remaining > 0n) throw new Error("the chain hasn't reached the end time yet. Try again after the next block.");
+        return settleParts({ deployment: dep, auction: a, now, clock: builder, sellerAddress }).parts;
       });
     });
   });
@@ -237,7 +242,7 @@ async function renderLocks() {
   el.querySelectorAll<HTMLButtonElement>("[data-claim]").forEach((b) =>
     b.addEventListener("click", () => {
       const { u, d } = mine[Number(b.dataset.claim)];
-      void act("Claim", async () => claimParts({ vestingUtxo: u, datum: d, validFrom: Date.now() - TIP_LAG }));
+      void act("Claim", async () => claimParts({ vestingUtxo: u, datum: d, validFrom: await chainNow(provider, builder) }));
     }),
   );
 }
