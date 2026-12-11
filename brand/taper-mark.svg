@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Taper mark">
+  <!-- Deep obsidian-slate canvas -->
+  <rect x="0" y="0" width="1024" height="1024" fill="#0B0F17" />
+
+  <!-- Taper architectural T mark: 4 descending wedges -->
+  <g>
+    <!-- Bar 1: tapered top crossbar -->
+    <polygon points="256,246 768,246 768,328 256,434" fill="#F8FAFC" />
+    <!-- Bar 2: upper stem wedge -->
+    <polygon points="384,448 672,388 672,482 384,542" fill="#F8FAFC" />
+    <!-- Bar 3: lower stem wedge -->
+    <polygon points="384,586 584,534 584,614 384,666" fill="#F8FAFC" />
+    <!-- Bar 4: clearing-price accent wedge -->
+    <polygon points="384,710 504,672 504,738 384,776" fill="#2DD4BF" />
+  </g>
+</svg>

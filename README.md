@@ -1,4 +1,4 @@
-# Taper
+<h1><img src="brand/taper-banner.png" alt="Taper" width="520"></h1>
 
 **The price falls until buyers step in. Every purchase vests, and so does the raise.**
 

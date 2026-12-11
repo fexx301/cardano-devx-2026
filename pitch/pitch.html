@@ -5,7 +5,7 @@
 <title>Taper: pitch</title>
 <style>
   @page { size: 1280px 720px; margin: 0; }
-  :root { --paper:#f5f2eb; --card:#fffdf8; --ink:#1d1b18; --muted:#6d675d; --line:#ddd6c8; --accent:#b5461b; --ok:#2f6b3a;
+  :root { --paper:#f5f2eb; --card:#fffdf8; --ink:#1d1b18; --muted:#6d675d; --line:#ddd6c8; --accent:#b5461b; --brand:#0f766e; --ok:#2f6b3a;
           --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif; --mono:ui-monospace,"SF Mono",Menlo,monospace; }
   * { box-sizing: border-box; }
   body { margin: 0; background: #ccc; font: 22px/1.45 system-ui, sans-serif; color: var(--ink); }
@@ -13,7 +13,7 @@
   @media print { body { background: none; } section { margin: 0; } }
   h1 { font: 600 88px/1 var(--serif); margin: 0 0 18px; letter-spacing: -1px; }
   h2 { font: 600 46px/1.1 var(--serif); margin: 0 0 30px; max-width: 1000px; }
-  .kicker { font: 600 15px var(--mono); letter-spacing: 2px; text-transform: uppercase; color: var(--accent); margin-bottom: 14px; }
+  .kicker { font: 600 15px var(--mono); letter-spacing: 2px; text-transform: uppercase; color: var(--brand); margin-bottom: 14px; }
   .lede { font-size: 30px; color: var(--muted); max-width: 900px; }
   .foot { position: absolute; left: 80px; right: 80px; bottom: 34px; display: flex; justify-content: space-between; font: 14px var(--mono); color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; }
@@ -34,21 +34,22 @@
   .flow .card { flex: 1; padding: 20px; }
   .flow .card h3 { font-size: 22px; }
   .flow .card p { font-size: 17px; }
-  .arrow { align-self: center; font: 600 30px var(--mono); color: var(--accent); }
+  .arrow { align-self: center; font: 600 30px var(--mono); color: var(--brand); }
   ul { margin: 0; padding-left: 26px; }
   li { margin-bottom: 10px; }
   .note { font-size: 16px; color: var(--muted); margin-top: 18px; }
+  .lockup { display: flex; align-items: center; gap: 28px; font-family: system-ui, sans-serif; font-weight: 600; letter-spacing: -4px; }
 </style>
 </head>
 <body>
 
 <section>
   <div class="kicker">Cardano DevX Hackathon 2026</div>
-  <h1>Taper</h1>
+  <h1 class="lockup"><img src="../brand/taper-mark-light.svg" alt="" width="104" height="108">Taper</h1>
   <p class="lede">The price falls until buyers step in. Every purchase vests, and so does the raise.</p>
   <svg width="1120" height="250" viewBox="0 0 1120 250" style="margin-top:40px" aria-hidden="true">
     <line x1="0" y1="232" x2="1120" y2="232" stroke="#ddd6c8" stroke-width="2"/>
-    <line x1="10" y1="20" x2="1110" y2="215" stroke="#b5461b" stroke-width="4"/>
+    <line x1="10" y1="20" x2="1110" y2="215" stroke="#0f766e" stroke-width="4"/>
     <line x1="10" y1="20" x2="430" y2="94" stroke="#1d1b18" stroke-width="5"/>
     <circle cx="300" cy="71" r="9" fill="#1d1b18"/><circle cx="430" cy="94" r="9" fill="#1d1b18"/>
     <text x="300" y="52" font-family="ui-monospace,Menlo" font-size="18" fill="#6d675d" text-anchor="middle">bought at 9.38</text>

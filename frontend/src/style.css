@@ -5,6 +5,7 @@
   --muted: #6d675d;
   --line: #ddd6c8;
   --accent: #b5461b;
+  --brand: #0f766e;
   --ok: #2f6b3a;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -13,7 +14,7 @@
 * { box-sizing: border-box; }
 body { margin: 0 auto; max-width: 980px; padding: 32px 24px 64px; background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
 header { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; border-bottom: 2px solid var(--ink); padding-bottom: 16px; flex-wrap: wrap; }
-h1 { font: 600 44px/1 var(--serif); margin: 0 0 6px; letter-spacing: -0.5px; }
+h1 { display: flex; align-items: center; gap: 12px; font: 600 42px/1 system-ui, sans-serif; margin: 0 0 8px; letter-spacing: -1.5px; }
 h2 { font: 600 22px/1.2 var(--serif); margin: 40px 0 14px; }
 .brand { flex: 1 1 280px; }
 .brand p { margin: 0; color: var(--muted); max-width: 520px; }
@@ -23,7 +24,7 @@ h2 { font: 600 22px/1.2 var(--serif); margin: 40px 0 14px; }
 button { font: inherit; font-weight: 600; border: 1.5px solid var(--ink); background: var(--ink); color: var(--paper); padding: 8px 14px; border-radius: 6px; cursor: pointer; }
 button.ghost { background: transparent; color: var(--ink); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
-button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
 #status { min-height: 1.5em; margin: 14px 0 0; font-size: 15px; }
 #status.error { color: var(--accent); }
 #status a { color: inherit; }
@@ -41,7 +42,7 @@ dd { margin: 0; font-family: var(--mono); font-size: 13px; }
 .tag.over { color: var(--accent); }
 .curve { width: 100%; height: auto; }
 .curve .axis { stroke: var(--line); }
-.curve .path { stroke: var(--accent); stroke-width: 2.5; fill: none; }
+.curve .path { stroke: var(--brand); stroke-width: 2.5; fill: none; }
 .curve .past { stroke: var(--ink); stroke-width: 2.5; fill: none; }
 .curve text { font: 11px var(--mono); fill: var(--muted); }
 .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="256 246 512 530" width="512" height="530" role="img" aria-label="Taper mark">
+  <!-- Taper architectural T mark: 4 descending wedges (for light backgrounds) -->
+  <g>
+    <polygon points="256,246 768,246 768,328 256,434" fill="#0B0F17" />
+    <polygon points="384,448 672,388 672,482 384,542" fill="#0B0F17" />
+    <polygon points="384,586 584,534 584,614 384,666" fill="#0B0F17" />
+    <polygon points="384,710 504,672 504,738 384,776" fill="#2DD4BF" />
+  </g>
+</svg>
