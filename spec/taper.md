@@ -168,14 +168,30 @@ price(t) = start_price                                   if t <= start_time
 
 - **Contention.** One auction is one UTxO, so buys serialize (one per block in
   practice). Parallel lots are future work.
+- **Smallest buy.** A buy is at least one lot, and a lot costs at least
+  `floor_price`, so the seller sizes the smallest purchase through `lot_size`.
+  A buyer who splits a purchase into one-lot buys pays the curve price for
+  each and only slows itself down; it cannot buy below the curve.
 - **Pay-as-bid.** Early buyers pay more than later buyers; there is no
-  uniform-price refund.
+  uniform-price refund. Taper is a descending-price (Dutch) sale where each
+  buyer pays the price at their own transaction, not a uniform clearing price.
+- **Recovery.** The library lets a lock's `locker` take whatever is left after
+  `recovery_time`. Taper sets `locker = beneficiary` in every lock, so only the
+  buyer (or, for the raise, the seller) can recover. A seller who picks an
+  early `buyer_vesting.recovery` only lets buyers unlock sooner; the schedule
+  is in the auction datum for buyers to read before they buy. The reference
+  off-chain code sets recovery a year after full vesting.
+- **No sales.** If nothing sold, Settle creates no raise lock and no fee
+  output; the seller gets the supply and the deposit back.
 - **Settings authenticity.** `settings_policy` must be a genuine
   ContractsLibrary settings instance (validator parameter, never a datum).
 - **Min-ada.** Lock outputs carry min-ada supplied by the transaction builder;
   ada beyond the scheduled totals in a lock is not schedule-protected (library
   behaviour).
-- **Raise below min-ada.** If `raise` is smaller than the ledger's minimum
-  output, the settler must top the lock up; the extra ada is the seller's.
+- **Raise or fee below min-ada.** If `raise` or `fee` is smaller than the
+  ledger's minimum output, the settler pads that output up to min-ada (the
+  validator checks "at least", so padding is allowed). The seller is the
+  natural settler, and the 3 ada deposit returned at Settle covers it. The
+  padding in a raise lock is the seller's.
 - **Token behaviour.** Plain native tokens only; programmable (CIP-113) tokens
   are out of scope.
