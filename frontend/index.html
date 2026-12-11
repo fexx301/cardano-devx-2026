@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Taper: descending-price token sales that vest</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <h1>Taper</h1>
+        <p>The price falls until buyers step in. Every purchase vests, and so does the raise.</p>
+      </div>
+      <div class="wallet">
+        <span id="network"></span>
+        <div id="wallet-slot"></div>
+      </div>
+    </header>
+
+    <p id="status" role="status" aria-live="polite"></p>
+
+    <main>
+      <section aria-labelledby="h-auctions">
+        <h2 id="h-auctions">Auctions</h2>
+        <div id="auctions"><p class="muted">Loading…</p></div>
+      </section>
+
+      <section aria-labelledby="h-locks">
+        <h2 id="h-locks">Your vesting locks</h2>
+        <div id="locks"><p class="muted">Connect a wallet to see tokens you bought and raises you're owed.</p></div>
+      </section>
+
+      <section aria-labelledby="h-create">
+        <h2 id="h-create">Start an auction</h2>
+        <form id="create">
+          <label>Token unit <span class="hint">policy id + asset name, hex</span><input name="unit" required pattern="[0-9a-fA-F]{56,120}" /></label>
+          <div class="row">
+            <label>Tokens per lot<input name="lotSize" type="number" min="1" value="100" required /></label>
+            <label>Lots<input name="lots" type="number" min="1" value="10" required /></label>
+          </div>
+          <div class="row">
+            <label>Start price, ADA per lot<input name="startAda" type="number" min="0.000001" step="any" value="50" required /></label>
+            <label>Floor price, ADA per lot<input name="floorAda" type="number" min="0.000001" step="any" value="10" required /></label>
+            <label>Duration, minutes<input name="minutes" type="number" min="1" value="60" required /></label>
+          </div>
+          <div class="row">
+            <label>Buyers' tokens vest over, minutes<input name="buyerVest" type="number" min="1" value="60" required /></label>
+            <label>Your raise vests over, minutes<input name="raiseVest" type="number" min="1" value="120" required /></label>
+          </div>
+          <p class="hint" id="fee-note"></p>
+          <button type="submit">Lock tokens and start</button>
+        </form>
+      </section>
+    </main>
+
+    <footer>
+      Built with cardano-init, Aiken and MeshJS. Vesting and fee settings come from the Cardano ContractsLibrary.
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

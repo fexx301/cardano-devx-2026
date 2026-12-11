@@ -33,6 +33,15 @@ test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'
     @just -f devnet/Justfile test
 
+# --- Frontend (Vite) ---
+# Opens on http://localhost:5173. Reads ../deployments/<network>.json and talks
+# to the chain through Koios unless frontend/.env.local names another provider.
+frontend:
+    @echo '{{BOLD + CYAN}}▶ frontend · Vite · http://localhost:5173{{NORMAL}}'
+    @node off-chain/scripts/bundle-blueprint.mjs
+    @if [ ! -d frontend/node_modules ] || [ frontend/package.json -nt frontend/node_modules ]; then cd frontend && npm install --no-fund --no-audit --loglevel=error; fi
+    cd frontend && npm run dev
+
 # --- Aggregate tasks ---
 build: build-on-chain build-off-chain
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
