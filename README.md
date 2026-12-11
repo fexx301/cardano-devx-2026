@@ -68,6 +68,10 @@ settle ([`3307b70d…1a64`](https://preprod.cardanoscan.io/transaction/3307b70d4
 and claim both locks ([`9dcd52f5…6d7b`](https://preprod.cardanoscan.io/transaction/9dcd52f5d7b95f7c05d95e6828bc7f40c9c9077fd8dc7268dcbfedc2208f6d7b),
 [`576db102…d524`](https://preprod.cardanoscan.io/transaction/576db102fec10a3163d700b3a506b254d9e0ecbbf7f8629b584bacc67ac0d524)).
 
+A buy from Lace, a browser-extension wallet, went through the same page into the
+open auction: 1 lot at 49.583278 ADA
+([`07ef164c…0da3`](https://preprod.cardanoscan.io/transaction/07ef164c549fe4500b3d5fe39cca9a0039e1085581c732c3b11ec0ffb3850da3)).
+
 A second auction is open until about 12:00 UTC on 20 Dec 2026 so you can buy into it
 from the frontend: 100 lots of 1,000 TAPER, 50 ada falling to 5 ada, tokens
 vest over 7 days and the raise over 30 days
