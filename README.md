@@ -78,7 +78,8 @@ the lock's 2 ada
 ([`ccace16f…d4eb`](https://preprod.cardanoscan.io/transaction/ccace16f07fbb73585635e6c2c23213b5c6e054e8d72f0a791f4e24ccd3ad4eb)).
 The library's claim builder puts 1.5 ada in the remaining lock by default, which
 is below the minimum for a lock that holds tokens, so Taper passes the 2 ada its
-locks already hold.
+locks already hold (reported upstream as
+[contracts-library#139](https://github.com/input-output-hk/contracts-library/issues/139)).
 
 A second auction is open until about 12:00 UTC on 20 Dec 2026 so you can buy into it
 from the frontend: 100 lots of 1,000 TAPER, 50 ada falling to 5 ada, tokens
