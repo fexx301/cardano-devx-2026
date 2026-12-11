@@ -84,7 +84,8 @@ function explain(e: unknown): string {
   const text = String(err.message ?? err.info ?? e);
   const code = err.code;
   if (code === "SIGN_DECLINED") return "You declined in your wallet, so nothing was sent.";
-  if (code === "INSUFFICIENT_FUNDS") return "Your wallet doesn't hold enough for this, counting fees and the ADA that goes into locks.";
+  if (code === "INSUFFICIENT_FUNDS")
+    return `Your wallet doesn't hold enough for this, counting fees and the ADA that goes into locks. If it shows no funds at all, check it is set to ${network} and fully synced.`;
   if (code === "NETWORK_MISMATCH") return `Your wallet is on another network. Switch it to ${network}.`;
   if (code === "INSUFFICIENT_COLLATERAL" || code === "INVALID_COLLATERAL")
     return "Your wallet needs collateral for script transactions. Turn it on (5 ADA) in the wallet's settings.";
@@ -166,9 +167,16 @@ function renderWallet() {
         const enabled = await w.enable();
         if ((await enabled.getNetworkId()) !== 0) throw new Error(`Switch the wallet to ${network}.`);
         api = enabled;
-        me = (await builder.readPayer(api)).changeAddress;
+        const payer = await builder.readPayer(api);
+        me = payer.changeAddress;
         myKey = deserializeAddress(me).pubKeyHash;
         status(`Connected ${w.name}.`);
+        // Preview and preprod share network id 0, so a wallet on the other testnet connects but sees none of these funds.
+        if (payer.utxos.length === 0 && (await provider.fetchAddressUTxOs(me).catch(() => [])).length > 0)
+          status(
+            `Connected ${w.name}, but it reports no funds while this address holds ADA on ${network}. Set the wallet's network to ${network} (not ${network === "preprod" ? "preview" : "preprod"}) or let it finish syncing, then reconnect.`,
+            "error",
+          );
         renderWallet();
         renderAuctions();
         await renderLocks();
