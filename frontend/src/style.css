@@ -89,5 +89,6 @@ input { font: 15px var(--mono); padding: 8px 10px; border: 1.5px solid var(--lin
 .skeleton { height: 230px; border: 1px solid var(--line); border-radius: 10px; background: linear-gradient(90deg, var(--card) 25%, #efe9dd 50%, var(--card) 75%); background-size: 200% 100%; animation: shimmer 1.3s linear infinite; }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; }
+footer nav { margin-top: 6px; }
 @media (max-width: 720px) { .auction, .preview { grid-template-columns: 1fr; } }
 @media (max-width: 520px) { dl { grid-template-columns: 1fr; gap: 0; } dd { margin-bottom: 8px; } }
