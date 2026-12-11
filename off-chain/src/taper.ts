@@ -426,7 +426,10 @@ export function buyParts(p: {
   const tag = p.tag ?? "";
   const fromSlot = p.clock.slotAt(p.now);
   const from = p.clock.timeAt(fromSlot);
-  const untilSlot = p.clock.slotAt(Math.min(from + (p.ttlMs ?? 120_000), d.endTime));
+  // 10 minutes: on preprod a submitted transaction once took ~100 s to reach a block, and a 2-minute window
+  // (counted from the latest block, already some seconds old) let a buy expire on the way. A late buy pays the
+  // price as of `from`, slightly more, never less.
+  const untilSlot = p.clock.slotAt(Math.min(from + (p.ttlMs ?? 600_000), d.endTime));
   const price = priceAt(d, from);
   const cost = p.overridePayment ?? price * p.lots;
   const sold = p.lots * d.lotSize;
