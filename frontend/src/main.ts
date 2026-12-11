@@ -553,15 +553,18 @@ $("create").addEventListener("submit", (e) => {
 async function refresh() {
   if (!dep) return renderAuctions();
   try {
+    // The Settings record always exists, and Mesh's Koios fetch returns [] on any error, so reading it first keeps a
+    // refused read from showing up as "No live auctions".
+    const { fee } = await readFeeSettings(provider, dep);
     auctions = await listAuctions(provider, dep);
     renderAuctions();
     await renderLocks();
-    const { fee } = await readFeeSettings(provider, dep);
+    if ($("status").textContent?.startsWith("Couldn't read the chain")) status("");
     feeBps = fee.feeBps;
     updatePreview();
     $("fee-note").textContent = `Protocol fee: ${fee.feeBps / 100}% of the raise, read from the on-chain Settings instance and fixed for the auction's life (capped at 5% by the validator). You deposit 3 ADA, returned at settlement.`;
   } catch (e) {
-    status(`Couldn't read the chain: ${e instanceof Error ? e.message : e}`, "error");
+    status(`Couldn't read the chain: ${e instanceof Error ? e.message : e}. The chain service may be busy; the page tries again every 30 seconds.`, "error");
   }
 }
 
