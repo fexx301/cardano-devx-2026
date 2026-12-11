@@ -16,7 +16,7 @@ rules; nobody has to take them on trust.
 ## At a glance
 
 - **Runs end to end on preprod from the web app's own buttons:** start a sale, buy,
-  settle, and claim all or part of a lock, including a buy from a Lace browser wallet.
+  settle, and claim all or part of a lock, including buys from a Lace browser wallet, one of them on the hosted site.
   [The transactions](#live-on-preprod).
 - **The validator checks every lock it creates.** 32 Aiken tests (24 refusals, 6 happy
   paths, 2 property tests), plus 12 end-to-end tests on a local devnet in which 7 attacks
@@ -189,7 +189,7 @@ Every step of a sale has run on preprod:
 </details>
 
 <details>
-<summary><b>The same lifecycle from the web app</b>, a buy from a Lace wallet, and a claim part-way through vesting</summary>
+<summary><b>The same lifecycle from the web app</b>, buys from a Lace wallet (one on the hosted site), and a claim part-way through vesting</summary>
 
 The web app ran the same lifecycle on preprod from its own buttons, with a
 test wallet (the CLI's buyer key) attached to the page as `window.cardano`: start an
@@ -202,6 +202,10 @@ and claim both locks ([`9dcd52f5…6d7b`](https://preprod.cardanoscan.io/transac
 A buy from Lace, a browser-extension wallet, went through the same page into the
 open auction: 1 lot at 49.583278 ADA
 ([`07ef164c…0da3`](https://preprod.cardanoscan.io/transaction/07ef164c549fe4500b3d5fe39cca9a0039e1085581c732c3b11ec0ffb3850da3)).
+A second Lace buy went through the hosted site,
+[taper-wheat.vercel.app](https://taper-wheat.vercel.app): 1 lot at 48.738639 ADA, with
+1,000 TAPER locked for the buyer's key
+([`5900ec3d…f5a5`](https://preprod.cardanoscan.io/transaction/5900ec3d201cfc609413cab772a4431faac3434ae9ab95c1fac3cd6d7176f5a5)).
 
 A claim part-way through vesting, from the page: 641 of a buyer's 1,000 TAPER had
 vested when the transaction became valid, and the other 359 stayed locked with
