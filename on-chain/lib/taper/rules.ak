@@ -3,7 +3,7 @@
 use aiken/collection/dict
 use aiken/collection/list
 use aiken/interval.{Finite}
-use cardano/address.{Credential, Script}
+use cardano/address.{Address, Credential, Script}
 use cardano/assets.{AssetName, Assets, PolicyId}
 use cardano/transaction.{
   InlineDatum, Input, Output, OutputReference, Transaction, find_input,
@@ -49,6 +49,17 @@ fn taper_inputs(inputs: List<Input>, own_hash: ByteArray) -> Int {
   )
 }
 
+/// No ContractsLibrary vesting UTxO may be spent in a Buy or Settle. The library's
+/// claim accepts any output at the lock's address with the same datum as its
+/// continuation, so a lock Taper creates could also stand in for an earlier,
+/// identical lock being claimed in the same transaction, freeing its tokens.
+fn no_vesting_inputs(inputs: List<Input>, vesting_hash: ByteArray) -> Bool {
+  !list.any(
+    inputs,
+    fn(i) { i.output.address.payment_credential == Script(vesting_hash) },
+  )
+}
+
 /// The single auction NFT held by an auction UTxO. Fails if there is none, so a
 /// UTxO sent to the script without a minted NFT can never be bought or settled.
 fn auction_nft(value: Assets, own_hash: PolicyId) -> AssetName {
@@ -77,7 +88,12 @@ pub fn is_lock(
     o
   expect d: VestingDatum = raw
   and {
-    address.payment_credential == Script(vesting_hash),
+    // No stake part: whoever builds the lock would otherwise choose who stakes,
+    // and votes with, its ada for the whole schedule (the library keeps the address).
+    address == Address {
+      payment_credential: Script(vesting_hash),
+      stake_credential: None,
+    },
     d == VestingDatum {
       beneficiary,
       locker: beneficiary,
@@ -168,6 +184,7 @@ pub fn validate_buy(
   expect Some(lock) = list.at(outputs, lock_ix)
   and {
     taper_inputs(inputs, own_hash) == 1,
+    no_vesting_inputs(inputs, vesting_hash),
     holds_auction_nft(in_value, own_hash),
     lots > 0,
     sold <= assets.quantity_of(in_value, d.token_policy, d.token_name),
@@ -216,6 +233,7 @@ pub fn validate_settle(
   expect Some(ret) = list.at(outputs, return_ix)
   and {
     taper_inputs(inputs, own_hash) == 1,
+    no_vesting_inputs(inputs, vesting_hash),
     assets.quantity_of(mint, own_hash, nft) == -1,
     remaining == 0 || lower_bound(self) >= d.end_time,
     ret.address.payment_credential == d.seller,

@@ -35,7 +35,7 @@ import {
 } from "./taper.js";
 
 // End to end on a local Yaci devnet: launch fee Settings, run two auctions,
-// buy, try seven attacks (each must be refused by the validator), settle, and
+// buy, try eight attacks (each must be refused by the validator), settle, and
 // claim both vesting locks with the library's claim builder. Skips itself
 // when no devnet is configured (INDEXER_URL).
 
@@ -227,6 +227,19 @@ const quantity = (u: UTxO[], unit: string) =>
     const first = buyParts({ deployment: dep, auction: a1, lots: 2n, buyer: buyerCred, now, clock: builder, tag: "1" });
     const second = buyParts({ deployment: dep, auction: a2, lots: 2n, buyer: buyerCred, now, clock: builder, tag: "2", shareLockWith: "1" });
     console.log("double satisfaction:", (await refused(buyer, [...first.parts, ...second.parts])).slice(0, 160));
+  }, 60_000);
+
+  it("REFUSES a buy that also claims the buyer's earlier, identical lock", async () => {
+    // The earlier 2-lot lock has the same datum as the new one, so the library's claim would take the new lock
+    // as its continuation and free the earlier lock's tokens. Taper refuses any vesting input in a Buy.
+    const a = await auction(nfts[0]);
+    const now = await chainNow(provider, builder);
+    const r = buyParts({ deployment: dep, auction: a, lots: 2n, buyer: keyCredential(buyer.address), now, clock: builder });
+    const [txHash, ix] = lockRef.split("#");
+    const [earlier] = await provider.fetchUTxOs(txHash, Number(ix));
+    const claim = claimParts({ vestingUtxo: earlier, datum: lockDatumFromCbor(earlier.output.plutusData!), validFrom: now, minUtxoLovelace: MIN_LOCK_LOVELACE });
+    // Keep the claim's spend and signer; drop its own continuation and validity.
+    console.log("claim inside a buy:", (await refused(buyer, [...r.parts, claim[0], claim[2]] as PartEntry[])).slice(0, 160));
   }, 60_000);
 
   it("REFUSES settling early while supply is left", async () => {

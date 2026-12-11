@@ -3,7 +3,7 @@
 
 use aiken/fuzz
 use aiken/interval
-use cardano/address.{Script, VerificationKey}
+use cardano/address.{Address, Inline, Script, VerificationKey}
 use cardano/assets
 use cardano/transaction.{
   InlineDatum, Input, NoDatum, Output, OutputReference, Transaction, placeholder,
@@ -517,4 +517,112 @@ test create_with_less_supply_than_promised() fail {
 
 test create_seller_is_the_vesting_script() fail {
   create(AuctionDatum { ..datum(), seller: Script(vesting) }, live_fee(), 1000)
+}
+
+// ---------------------------------------------------------------- self-review
+
+fn with_stake(o: Output, key: ByteArray) -> Output {
+  Output {
+    ..o,
+    address: Address {
+      ..o.address,
+      stake_credential: Some(Inline(VerificationKey(key))),
+    },
+  }
+}
+
+fn earlier(o: Output) -> Input {
+  Input {
+    output_reference: OutputReference { transaction_id: #"cc", output_index: 0 },
+    output: o,
+  }
+}
+
+test buy_while_claiming_an_earlier_identical_lock() fail {
+  // The buyer's earlier 2-lot lock carries the same datum as the new one, so
+  // the library's claim would take the new lock as its continuation and free
+  // the earlier lock's 200 tokens: only the last purchase would stay vested.
+  let d = datum()
+  validate_buy(
+    d,
+    2,
+    VerificationKey(buyer_key),
+    0,
+    1,
+    auction_ref(0),
+    vesting,
+    Transaction {
+      ..placeholder,
+      inputs: [
+        auction_input(0, d, 1000, 0),
+        earlier(buyer_lock(buyer_key, d.buyer_vesting, 200)),
+      ],
+      outputs: [
+        auction_output(d, 800, 11_000_000),
+        buyer_lock(buyer_key, d.buyer_vesting, 200),
+        pay(
+          buyer_key,
+          assets.from_lovelace(2_000_000) |> assets.add(token, token_name, 200),
+        ),
+      ],
+      validity_range: interval.between(6000, 7000),
+    },
+  )
+}
+
+test buy_lock_with_a_stake_credential() fail {
+  // Whoever builds a lock would pick who stakes its ada for the whole schedule.
+  good_buy(
+    11_000_000,
+    with_stake(buyer_lock(buyer_key, datum().buyer_vesting, 200), attacker_key),
+    6000,
+    7000,
+  )
+}
+
+test settle_while_claiming_an_earlier_identical_raise_lock() fail {
+  // Same trick on the seller's side: an earlier raise lock with the same datum.
+  let d = datum()
+  validate_settle(
+    d,
+    0,
+    1,
+    2,
+    auction_ref(0),
+    vesting,
+    settle_tx(
+      [
+        auction_input(0, d, 800, 11_000_000),
+        earlier(raise_lock(seller_key, d.raise_vesting, 10_780_000)),
+      ],
+      [
+        raise_lock(seller_key, d.raise_vesting, 10_780_000),
+        fee_out(),
+        return_out(800),
+        pay(seller_key, assets.from_lovelace(10_780_000)),
+      ],
+      -1,
+      11000,
+    ),
+  )
+}
+
+test settle_raise_lock_with_a_stake_credential() fail {
+  // A third-party settler would stake, and vote with, the seller's raise.
+  settle(
+    [
+      with_stake(
+        raise_lock(seller_key, datum().raise_vesting, 10_780_000),
+        attacker_key,
+      ),
+      fee_out(),
+      return_out(800),
+    ],
+    0,
+    1,
+    2,
+    -1,
+    11000,
+    800,
+  )
 }
