@@ -22,10 +22,10 @@ rules; nobody has to take them on trust.
 | **Event** | Cardano DevX Hackathon 2026 · team Fex, solo builder |
 |:---|:---|
 | **For** | Projects launching a token, DAOs selling treasury tokens for ada, and launchpads that want a sale engine with verifiable locks |
-| **Cardano stack** | cardano-init scaffold · one Aiken (Plutus V3) validator for spend and mint · ContractsLibrary linear vesting, Settings and claim builder · MeshJS 2 · Yaci DevKit devnet ([how the library is used](#how-contractslibrary-is-used)) |
+| **Cardano stack** | cardano-init scaffold · one Aiken (Plutus V3) validator for spend and mint · ContractsLibrary linear vesting, Settings and claim builder · MeshJS 2 · Yaci DevKit devnet · Demeter for the hosted site's chain reads ([how the library is used](#how-contractslibrary-is-used)) |
 | **Network & license** | Live on preprod ([addresses and policy IDs](#live-on-preprod)) · web app hosted at [taper-wheat.vercel.app](https://taper-wheat.vercel.app) · [MIT License](LICENSE) |
 | **Verified results** | `32/32` Aiken tests (24 refusals) · `7/7` attacks refused on a local devnet · `19/19` off-chain tests · a full sale and a partial claim on preprod from the web app · a Lace buy through the hosted site |
-| **Honest scope** | Plain native tokens · pay-as-bid, with no refund down to a final price · one auction is one UTxO, so buys queue at about one per block · the hosted site shares Koios's free tier |
+| **Honest scope** | Plain native tokens · pay-as-bid, with no refund down to a final price · one auction is one UTxO, so buys queue at about one per block · every visitor to the hosted site shares one Demeter port |
 
 **[▶ Demo](https://youtu.be/UyZrNYmN9TA)** · **[Live app](https://taper-wheat.vercel.app)** · **[Verify it](#verify-it)** · **[A sale, step by step](#a-sale-with-taper)** · **[What it refuses](#what-the-validator-refuses)** · **[Results](#results)** · **[Traps we hit](#real-cardano-traps-we-hit-and-fixed)** · **[Specification](spec/taper.md)** · **[Pitch deck](pitch/taper-pitch.pdf)**
 
@@ -118,9 +118,10 @@ From 10 seconds to 6 minutes, the first two with nothing to install:
    50 ada falling to 5 ada, tokens vest over 7 days and the raise over 30 days
    ([create tx](https://preprod.cardanoscan.io/transaction/80c4c6b91bf86ff49329f45089bffef2aa7b8f10b33db73601d092a2ed398d12)). Connect a CIP-30 wallet such as Lace, set to preprod,
    with test ada from the [faucet](https://docs.cardano.org/cardano-testnets/tools/faucet),
-   and buy a lot or start your own auction. The hosted page reads the chain through Koios's
-   free public API, relayed by [`vercel.json`](vercel.json); every visitor shares that
-   relay, so if the page says it can't read the chain, run it locally.
+   and buy a lot or start your own auction. The hosted page reads the chain through a
+   Demeter Blockfrost port from the hackathon's credits, by way of a small server function
+   ([`api/chain.ts`](api/chain.ts)) that adds the key, so the key never reaches the browser.
+   Every visitor shares that port; if the page says it can't read the chain, run it locally.
 
    <img src="brand/app-auction.png" alt="The live preprod auction in the Taper web app: the price per lot of 1,000 TAPER, falling to a 5 ADA floor, with the buyers' and the seller's vesting terms" width="600">
 
@@ -275,8 +276,9 @@ Deployment record: [`deployments/preprod.json`](deployments/preprod.json).
   auctions.
 - **Koios answers the CORS preflight but leaves the header off its responses.** A browser
   can't call it directly, so the dev server relays `/chain` ([`5cc14db`](https://github.com/fexx301/cardano-devx-2026/commit/5cc14db)) and the hosted
-  site does the same with a Vercel rewrite ([`vercel.json`](vercel.json)). Provider keys
-  stay on the server.
+  site does the same with a Vercel function ([`f17d9d1`](https://github.com/fexx301/cardano-devx-2026/commit/f17d9d1)), which forwards to Demeter when
+  a key is set and to Koios when not. Provider keys stay on the server: the hosted page's
+  JavaScript was checked and holds no key.
 - **Mesh's Koios fetch returns an empty list on any error.** A refused read looked like "No
   live auctions". The page now reads the Settings record first, which always exists, and
   shows a retrying error instead ([`9afe71e`](https://github.com/fexx301/cardano-devx-2026/commit/9afe71e)).
@@ -390,7 +392,8 @@ frontend/                          Vite web app (CIP-30)
 spec/taper.md                      specification, invariants, threat model
 deployments/preprod.json           deployed addresses and hashes
 pitch/                             pitch deck (PDF and its HTML source)
-vercel.json                        hosting: the build and the /chain relay to Koios
+vercel.json                        hosting: the build, and /chain routed to the relay
+api/chain.ts                       hosted chain relay: adds the Demeter key on the server (Koios without one)
 ```
 
 ## Team
