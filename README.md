@@ -60,6 +60,14 @@ A complete sale on preprod (10 lots of 1,000 TAPER, 10 ada falling to 2 ada over
 | Buyer claims both vested locks, 5,000 TAPER (library `claimParts`) | [`95e528ed…ff70`](https://preprod.cardanoscan.io/transaction/95e528ed6d930bcaa30c08043371686c7bea122523ee424b4b45797699edff70), [`24057fed…7555`](https://preprod.cardanoscan.io/transaction/24057fed4d8bc25e4da73f919ed8d1ee338602de37220cee85f5cb23615c7555) |
 | Seller claims the vested raise, 42.982587 ada (library `claimParts`) | [`3a43b2b7…cbcc`](https://preprod.cardanoscan.io/transaction/3a43b2b7edeeb976866848490ec76560413deaee24ffe70d40e3ea808929cbcc) |
 
+The web app ran the same lifecycle on preprod from its own buttons, with the
+session's test wallet attached to the page as `window.cardano`: start an
+auction ([`aade254d…422c`](https://preprod.cardanoscan.io/transaction/aade254de907a540c46a8f4c0638fa5c6f3131b63b9b3d51af40bf64e1e0422c)),
+buy 2 lots ([`756256e0…4ccc`](https://preprod.cardanoscan.io/transaction/756256e0da42e8bd98f83941233588b9b900dc766edcac8d6e16ab4891314ccc)),
+settle ([`3307b70d…1a64`](https://preprod.cardanoscan.io/transaction/3307b70d42f80e3469a28aa14591ef86a05ca112e994cdcb98a65d3923b81a64))
+and claim both locks ([`9dcd52f5…6d7b`](https://preprod.cardanoscan.io/transaction/9dcd52f5d7b95f7c05d95e6828bc7f40c9c9077fd8dc7268dcbfedc2208f6d7b),
+[`576db102…d524`](https://preprod.cardanoscan.io/transaction/576db102fec10a3163d700b3a506b254d9e0ecbbf7f8629b584bacc67ac0d524)).
+
 A second auction is open until about 12:00 UTC on 20 Dec 2026 so you can buy into it
 from the frontend: 100 lots of 1,000 TAPER, 50 ada falling to 5 ada, tokens
 vest over 7 days and the raise over 30 days
@@ -80,8 +88,10 @@ just frontend   # the web app on http://localhost:5173, against preprod
 test ada from the [faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
 It reads the chain through Koios's public API by default, which needs no key.
 To use your own provider, copy [`frontend/.env.example`](frontend/.env.example)
-to `frontend/.env.local` and set `VITE_BLOCKFROST` (a Blockfrost project id, or
-a Demeter Blockfrost-compatible URL) or `VITE_KOIOS_TOKEN`.
+to `frontend/.env.local` and set `BLOCKFROST` (a Blockfrost preprod project id,
+or a Demeter Blockfrost-compatible URL) or `KOIOS_TOKEN`. The dev server
+forwards the page's chain requests and adds the key itself, so no key is
+sent to the browser.
 
 **Command line.** The same builders drive a CLI. Put a preprod wallet's
 mnemonic in `off-chain/.env` as `MNEMONIC=…`, then:

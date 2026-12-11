@@ -26,9 +26,10 @@ if (network !== "preprod" && network !== "preview") {
 const records = import.meta.glob("../../deployments/*.json", { eager: true, import: "default" }) as Record<string, Deployment>;
 const dep: Deployment | undefined = records[`../../deployments/${network}.json`];
 
-const blockfrost = (import.meta.env.VITE_BLOCKFROST || "").trim();
-// Without a Blockfrost key, Koios through the dev server's /koios proxy (see vite.config.ts).
-const provider = blockfrost ? new BlockfrostProvider(blockfrost) : new KoiosProvider(`${location.origin}/koios`);
+// The dev server proxies /chain to Blockfrost or Koios and adds any key (see vite.config.ts).
+declare const __CHAIN_PROVIDER__: "blockfrost" | "koios";
+const chainUrl = `${location.origin}/chain`;
+const provider = __CHAIN_PROVIDER__ === "blockfrost" ? new BlockfrostProvider(chainUrl) : new KoiosProvider(chainUrl);
 const builder = new TxBuilder({ network, provider });
 
 const explorer = (hash: string) => `https://${network}.cardanoscan.io/transaction/${hash}`;
@@ -289,6 +290,9 @@ async function refresh() {
 
 $("network").textContent = network;
 renderWallet();
+// Some wallets inject window.cardano after the page's script runs: look again for a few seconds.
+let scans = 0;
+const rescan = setInterval(() => (api || ++scans > 5 ? clearInterval(rescan) : renderWallet()), 2_000);
 void refresh();
 setInterval(tick, 1_000);
 setInterval(refresh, 30_000);
