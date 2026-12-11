@@ -2,13 +2,13 @@
 
 **The price falls until buyers step in. Every purchase vests, and so does the raise.**
 
-Taper lets a project sell its token on Cardano at a price the market sets, while its validator refuses any sale that locks a buyer's tokens for the wrong person, on a shorter schedule or not at all, or that pays the raise to the team unlocked.
+Taper lets a project sell its token on Cardano at a price the market sets, while its validator refuses any sale that locks a buyer's tokens for the wrong person, on a shorter schedule or not at all, or that pays the raise out faster than the schedule buyers saw.
 
 **[▶ Watch the 2-minute demo](https://youtu.be/UyZrNYmN9TA)** · **[Try it live on preprod](https://taper-wheat.vercel.app)**
 
 <img src="brand/sale-chart.gif" alt="A falling price line from 50 ada a lot with a buy marked at 42.86; at settlement two rising lines start: the raise lock of 42.01 ada streaming to the seller and the buyer's lock of 1,000 TAPER streaming to the buyer, each over 4 minutes" width="760">
 
-**One sale on preprod** *(animation drawn from the run's numbers, from the demo video)*. A buyer took one lot of 1,000 TAPER at 42.86 ada as the price fell from 50. At settlement the 42.01 ada raise (after the 2% fee) went into a lock streaming to the seller over 4 minutes, while the buyer's 1,000 TAPER streamed to the buyer over the same 4 minutes. [The transactions](#results).
+**One sale on preprod** *(animation drawn from the run's numbers, from the demo video)*. A buyer took one lot of 1,000 TAPER at 42.86 ada as the price fell from 50. At settlement the 42.01 ada raise (after the 2% fee) went into a lock streaming to the seller over 4 minutes, while the buyer's 1,000 TAPER streamed to the buyer over the same 4 minutes. [The transactions](#earlier-runs-on-the-first-validator).
 
 Taper is a descending-price (Dutch) token sale for Cardano. A project lists
 100,000 tokens in lots of 1,000, starting at 50 ada a lot and falling to 5 ada
@@ -24,8 +24,8 @@ rules; nobody has to take them on trust.
 | **For** | Projects launching a token, DAOs selling treasury tokens for ada, and launchpads that want a sale engine with verifiable locks |
 | **Cardano stack** | cardano-init scaffold · one Aiken (Plutus V3) validator for spend and mint · ContractsLibrary linear vesting, Settings and claim builder · MeshJS 2 · Yaci DevKit devnet · Demeter for the hosted site's chain reads ([how the library is used](#how-contractslibrary-is-used)) |
 | **Network & license** | Live on preprod ([addresses and policy IDs](#live-on-preprod)) · web app hosted at [taper-wheat.vercel.app](https://taper-wheat.vercel.app) · [MIT License](LICENSE) |
-| **Verified results** | `32/32` Aiken tests (24 refusals) · `7/7` attacks refused on a local devnet · `19/19` off-chain tests · a full sale and a partial claim on preprod from the web app · a Lace buy through the hosted site |
-| **Honest scope** | Plain native tokens · pay-as-bid, with no refund down to a final price · one auction is one UTxO, so buys queue at about one per block · every visitor to the hosted site shares one Demeter port |
+| **Verified results** | `36/36` Aiken tests (28 refusals) · `8/8` attacks refused on a local devnet · `20/20` off-chain tests · a [security self-review](#security-self-review) whose two findings are fixed and redeployed · a full sale on preprod on the fixed validator · earlier, a partial claim and a Lace buy through the hosted site |
+| **Honest scope** | Plain native tokens · pay-as-bid, with no refund down to a final price · one auction is one UTxO, so buys queue at about one per block · vesting schedules are the seller's choice, shown to buyers before they buy · every visitor to the hosted site shares one Demeter port |
 
 **[▶ Demo](https://youtu.be/UyZrNYmN9TA)** · **[Live app](https://taper-wheat.vercel.app)** · **[Verify it](#verify-it)** · **[A sale, step by step](#a-sale-with-taper)** · **[What it refuses](#what-the-validator-refuses)** · **[Results](#results)** · **[Traps we hit](#real-cardano-traps-we-hit-and-fixed)** · **[Specification](spec/taper.md)** · **[Pitch deck](pitch/taper-pitch.pdf)**
 
@@ -59,28 +59,31 @@ checked in the same transaction that creates them.
    the curve ([T3](spec/taper.md#7-invariants)).
 2. **Every purchase vests, and the validator checks the lock.** The library's vesting lock
    isn't checked when it's created, so Taper checks it: a Buy must send the tokens to a
-   vesting UTxO whose datum is exactly the buyer and the advertised schedule. 24 Aiken
-   refusal tests, and 7 attacks that fail in script evaluation on a local devnet while the
-   honest transaction passes ([what it refuses](#what-the-validator-refuses)).
+   vesting UTxO whose datum is exactly the buyer and the advertised schedule. 28 Aiken
+   refusal tests, and 8 attacks that fail in script evaluation on a local devnet while the
+   honest transaction passes ([what it refuses](#what-the-validator-refuses)). A security
+   self-review found a way to free earlier purchases; it is fixed and redeployed
+   ([self-review](#security-self-review)).
 3. **The raise vests too, and anyone can settle.** After the end or a sell-out, any wallet
    can settle. The raise minus the fee goes into a vesting lock for the seller with no admin
    path, the fee goes to the address fixed at creation, and unsold tokens go back. If nothing
-   sold, the seller gets the supply and the deposit back ([on preprod](https://preprod.cardanoscan.io/transaction/9204a96556515d992d00ebfb3735771cb8d7bef0a00d4b686fe6f0a0ec4894d9)).
+   sold, the seller gets the supply and the deposit back ([on preprod](https://preprod.cardanoscan.io/transaction/ff2e6e68b8833ab664990e75cf92cbf3cec5c784afe133775120ad1aa7a49c82)).
 4. **Built from ContractsLibrary's pieces.** Linear vesting for every lock, Settings for a
    fee capped at 5% and fixed per auction, the claim builder for both sides. Building on it
    turned up a claim-builder bug, now [reported upstream](https://github.com/input-output-hk/contracts-library/issues/139) with a workaround in Taper.
 
 ## A sale with Taper
 
-What each side does, and what is guaranteed at each step. Every row ran on preprod.
+What each side does, and what is guaranteed at each step. Every row ran on preprod, on the
+current validator.
 
 | Step | Who does what | What's guaranteed | Proven on preprod |
 |---|---|---|---|
-| **Start** | The seller locks 10 lots of 1,000 TAPER with the price curve and both vesting schedules | The auction token is minted once; the auction holds exactly that token, the full supply and the deposit; the fee is copied from Settings and capped at 5% | [`119bdb16…deca`](https://preprod.cardanoscan.io/transaction/119bdb16a4bc4c1bc64821f0388694109e51b726c77a8cc6d3c27d1887dfdeca) |
-| **Buy** | A buyer picks a number of lots, sees the total and signs | They pay at least the curve price at their transaction's start; the tokens go to a vesting lock for them on the advertised schedule; the terms can't change | [`3c6cb105…39bf`](https://preprod.cardanoscan.io/transaction/3c6cb10549b4ca08a563263f88fa53e810fb68b2f5d645f32a518c6b1a6839bf), then [`dccade65…4ebf`](https://preprod.cardanoscan.io/transaction/dccade65175f12e723122f60430100e32197bc7eb2756e53d64ed13a21334ebf) later and cheaper |
-| **Sale ends** | Anyone settles, here the buyer | The raise minus the fee goes into a vesting lock for the seller; the fee goes to the address fixed at creation; unsold tokens and the deposit go back; the auction token is burned | [`270f0d8f…cffd`](https://preprod.cardanoscan.io/transaction/270f0d8f3b76ebdfa6a015bdcd5d74e1c90f612dce34d5f4c126a1beb567cffd) |
-| **No buyers** | Anyone settles an auction that sold nothing | No raise lock and no fee; the seller gets the supply and the deposit back | [`9204a965…94d9`](https://preprod.cardanoscan.io/transaction/9204a96556515d992d00ebfb3735771cb8d7bef0a00d4b686fe6f0a0ec4894d9) |
-| **Vesting** | Each side claims what has vested, all of it or part | The library's vesting validator releases only the vested share; a partial claim leaves the rest locked | [`95e528ed…ff70`](https://preprod.cardanoscan.io/transaction/95e528ed6d930bcaa30c08043371686c7bea122523ee424b4b45797699edff70) (buyer), [`3a43b2b7…cbcc`](https://preprod.cardanoscan.io/transaction/3a43b2b7edeeb976866848490ec76560413deaee24ffe70d40e3ea808929cbcc) (seller), [`ccace16f…d4eb`](https://preprod.cardanoscan.io/transaction/ccace16f07fbb73585635e6c2c23213b5c6e054e8d72f0a791f4e24ccd3ad4eb) (partial) |
+| **Start** | The seller locks 10 lots of 1,000 TAPER with the price curve and both vesting schedules | The auction token is minted once; the auction holds exactly that token, the full supply and the deposit; the fee is copied from Settings and capped at 5% | [`2e3674ac…5dd7`](https://preprod.cardanoscan.io/transaction/2e3674ac6005a740e42b8968f79346e76345f68b0c8b2d43b16b76e6a4085dd7) |
+| **Buy** | A buyer picks a number of lots, sees the total and signs | They pay at least the curve price at their transaction's start; the tokens go to a vesting lock for them on the advertised schedule; the terms can't change; no vesting lock can be spent alongside | [`99d318c5…10fd`](https://preprod.cardanoscan.io/transaction/99d318c52972cdc93450cdd7d15f90b6fa65a52c4c02fae8f9f72ecc35e610fd), then [`028ee0cb…447b`](https://preprod.cardanoscan.io/transaction/028ee0cb7388e4e8d8995563b7e60988536b7659987434853e20c0e7b0ef447b) later and cheaper |
+| **Sale ends** | Anyone settles, here the buyer | The raise minus the fee goes into a vesting lock for the seller; the fee goes to the address fixed at creation; unsold tokens and the deposit go back; the auction token is burned | [`77a49872…8b3a`](https://preprod.cardanoscan.io/transaction/77a498729a93d1f15c53c65c0bd83e419f1bbdfb1216ebc80fec943859c78b3a) |
+| **No buyers** | Anyone settles an auction that sold nothing | No raise lock and no fee; the seller gets the supply and the deposit back | [`ff2e6e68…9c82`](https://preprod.cardanoscan.io/transaction/ff2e6e68b8833ab664990e75cf92cbf3cec5c784afe133775120ad1aa7a49c82) |
+| **Vesting** | Each side claims what has vested, all of it or part | The library's vesting validator releases only the vested share; a partial claim leaves the rest locked | [`98eeff24…2682`](https://preprod.cardanoscan.io/transaction/98eeff2499c0cb4ab9ae1061a705895f82f0bdbe9b331678ce1d122480da2682), [`b63ea047…1a47`](https://preprod.cardanoscan.io/transaction/b63ea0471d128c1216fc1722b9c4365c7726d2bef27fdf3ceee49266e53c1a47) (buyer), [`6131bdc4…2f6e`](https://preprod.cardanoscan.io/transaction/6131bdc45d90102bf1641197200aaa8a5e081100e3a8c06fcacfffaa8a7a2f6e) (seller), [`ccace16f…d4eb`](https://preprod.cardanoscan.io/transaction/ccace16f07fbb73585635e6c2c23213b5c6e054e8d72f0a791f4e24ccd3ad4eb) (partial, earlier run; the vesting script is unchanged) |
 
 ## Where each judging criterion is shown
 
@@ -89,10 +92,10 @@ are in the [next table](#requirements-and-where-each-one-is).
 
 | Criterion | Evidence |
 |---|---|
-| Technical execution | One validator for spend and mint; price at the validity lower bound; one Taper input per transaction against double satisfaction; builders take the start time from the chain tip ([how it works](#how-it-works), [traps we hit](#real-cardano-traps-we-hit-and-fixed)) |
+| Technical execution | One validator for spend and mint; price at the validity lower bound; one Taper input and no vesting input per transaction against double satisfaction; builders take the start time from the chain tip ([how it works](#how-it-works), [traps we hit](#real-cardano-traps-we-hit-and-fixed)) |
 | Innovation | Price discovery and enforced vesting in one sale. ContractsLibrary lists auctions as unbuilt ([#13](https://github.com/input-output-hk/contracts-library/issues/13)); Taper builds one from the library's own pieces |
 | Completion | Every step on preprod from the web app, a hosted site with a Lace buy through it, `just build` and `just test` green ([results](#results), [verify it](#verify-it)) |
-| Security | 24 Aiken refusal tests, 2 property tests, 7 devnet attacks, a mutation check and a threat model ([what it refuses](#what-the-validator-refuses), [spec §8](spec/taper.md#8-threat-model)) |
+| Security | 28 Aiken refusal tests, 2 property tests, 8 devnet attacks, two mutation checks and a threat model; a self-review found two holes, both fixed, tested and redeployed ([self-review](#security-self-review), [what it refuses](#what-the-validator-refuses), [spec §8](spec/taper.md#8-threat-model)) |
 | Tools | First commit from cardano-init; ContractsLibrary's vesting, Settings, claim builder and NFT naming, each load-bearing; a library bug reported upstream ([how the library is used](#how-contractslibrary-is-used), [#139](https://github.com/input-output-hk/contracts-library/issues/139)) |
 
 ## Requirements, and where each one is
@@ -116,7 +119,7 @@ From 10 seconds to 6 minutes, the first two with nothing to install:
 1. **Use the live app (1 minute, a preprod wallet).** Open [taper-wheat.vercel.app](https://taper-wheat.vercel.app).
    An auction is open until about 12:00 UTC on 20 Dec 2026: 100 lots of 1,000 TAPER,
    50 ada falling to 5 ada, tokens vest over 7 days and the raise over 30 days
-   ([create tx](https://preprod.cardanoscan.io/transaction/80c4c6b91bf86ff49329f45089bffef2aa7b8f10b33db73601d092a2ed398d12)). Connect a CIP-30 wallet such as Lace, set to preprod,
+   ([create tx](https://preprod.cardanoscan.io/transaction/c3c2f7e23594e184a98f7b968016d21c094e77b76e80f43245d073a83adafad1)). Connect a CIP-30 wallet such as Lace, set to preprod,
    with test ada from the [faucet](https://docs.cardano.org/cardano-testnets/tools/faucet),
    and buy a lot or start your own auction. The hosted page reads the chain through a
    Demeter Blockfrost port from the hackathon's credits, by way of a small server function
@@ -128,18 +131,18 @@ From 10 seconds to 6 minutes, the first two with nothing to install:
 2. **Read the live auction from the chain (10 seconds, just `curl`):**
    ```bash
    curl -s -X POST https://preprod.koios.rest/api/v1/address_utxos -H 'content-type: application/json' \
-     -d '{"_addresses":["addr_test1wzv50uufflprp45qc2g96zky4t4ma0j6lts0jjkv03euszstq4fkl"],"_extended":true}'
+     -d '{"_addresses":["addr_test1wr6dwvgagd2yx8v205nkt63uptz99qpj7jkycpv3yaar59c8nmsaa"],"_extended":true}'
    # expected: one UTxO at the Taper script, holding the auction NFT and the TAPER still for sale
    ```
 3. **Run the validator tests (seconds, needs Aiken 1.1.24):**
    ```bash
    cd on-chain && aiken check
-   # expected: 32 tests | 32 passed | 0 failed
+   # expected: 36 tests | 36 passed | 0 failed
    ```
 4. **Run everything, devnet included (about 6 minutes; needs just, Node 20+, Aiken, Yaci DevKit and Docker):**
    ```bash
    just build && just test
-   # expected: 32 Aiken tests pass, 19 off-chain tests pass (12 of them on a fresh Yaci devnet), then "All tests passed"
+   # expected: 36 Aiken tests pass, 20 off-chain tests pass (13 of them on a fresh Yaci devnet), then "All tests passed"
    ```
 
 ## How it works
@@ -173,7 +176,7 @@ script and its NFT minting policy. The rules live in
 ### What the validator refuses
 
 Every row is a test that must fail. Aiken tests are in
-[`on-chain/lib/taper/rules.test.ak`](on-chain/lib/taper/rules.test.ak) (32 tests: 24 refusals, 6 happy paths, 2
+[`on-chain/lib/taper/rules.test.ak`](on-chain/lib/taper/rules.test.ak) (36 tests: 28 refusals, 6 happy paths, 2
 property tests); devnet tests are in
 [`off-chain/src/taper.integration.test.ts`](off-chain/src/taper.integration.test.ts), where each attack must fail in
 script evaluation while the honest transaction succeeds in the same state.
@@ -187,6 +190,9 @@ script evaluation while the honest transaction succeeds in the same state.
 | Lock with a shorter schedule than advertised | `buy_lock_with_a_shorter_schedule` | |
 | Two auctions in one transaction share one lock (double satisfaction) | `double_satisfaction_two_auctions_one_lock` | ✓ |
 | Two settles share one raise lock | `double_satisfaction_two_settles_one_raise` | |
+| Claim an earlier, identical lock inside a new buy, so the new lock doubles as the claim's continuation | `buy_while_claiming_an_earlier_identical_lock` | ✓ |
+| The same at settle, with an earlier, identical raise lock | `settle_while_claiming_an_earlier_identical_raise_lock` | |
+| Give a lock a stake part, so whoever builds it stakes and votes with the locked ada | `buy_lock_with_a_stake_credential`, `settle_raise_lock_with_a_stake_credential` | |
 | Buy from a fake auction UTxO without the NFT | `buy_from_a_fake_auction_without_nft` | |
 | Rewrite the auction terms in the continuing output | `buy_rewrites_the_terms` | |
 | Settle early with supply left, to dump it | `settle_early_with_supply_left` | ✓ |
@@ -199,9 +205,27 @@ script evaluation while the honest transaction succeeds in the same state.
 The other nine Aiken refusals cover buying before the start or past the end,
 overselling, settling without burning the NFT, a raise streamed faster than
 promised, a fee paid to another address, an unending buyer schedule, short
-supply at creation and a seller set to the vesting script. A mutation check
-backs the double-satisfaction rows: removing the one-Taper-input-per-transaction
-rule makes exactly those two tests fail.
+supply at creation and a seller set to the vesting script. Mutation checks back
+the double-satisfaction rows: removing the one-Taper-input rule makes exactly the
+two shared-lock tests fail, and removing the no-vesting-input rule makes exactly
+the two claim-inside tests fail.
+
+### Security self-review
+
+On 11 December we reviewed the validator against the rules of the library it builds on,
+and found two holes. Both are fixed, tested and redeployed: the addresses and policy ID
+below are the fixed validator, and the runs before the fix are listed separately.
+
+| Finding | Severity | Fix | Tests |
+|---|---|---|---|
+| A buyer could claim an earlier lock inside a new buy of the same size. The library's claim accepts any output with the lock's address and datum as its continuation, and the new lock has exactly that datum, so the earlier lock's tokens came out unlocked; only the last purchase stayed vested. Reproduced on a devnet; the seller's raise had the same hole with an identical earlier raise lock | High | A Buy or Settle may not spend any vesting UTxO | `buy_while_claiming_an_earlier_identical_lock`, `settle_while_claiming_an_earlier_identical_raise_lock`, a devnet attack, and refused on preprod by the fixed validator |
+| Lock addresses could carry any stake part. Whoever settled chose who stakes, and votes with, the seller's raise for its whole schedule, because the library keeps a lock's address | Medium-low | Every lock must have no stake part | `buy_lock_with_a_stake_credential`, `settle_raise_lock_with_a_stake_credential` |
+
+Each new test fails against the earlier validator and passes against the fixed one.
+Documented rather than fixed, with the reasons in [spec §8](spec/taper.md#assumptions--out-of-scope):
+a payment to the seller from another contract in the same Settle could be counted as the
+seller's return (at most the deposit is at stake), and two separate Taper deployments
+with identical terms could share a lock.
 
 ### How ContractsLibrary is used
 
@@ -218,44 +242,59 @@ Deployment record: [`deployments/preprod.json`](deployments/preprod.json).
 
 | What | Value |
 |---|---|
-| Taper validator (spend + mint) script hash, also the auction NFT **policy ID** | `9947f3894fc230d680c2905d0ac4aaebbebe5afae0f94acc7c73c80a` |
-| Taper script address (live auctions) | `addr_test1wzv50uufflprp45qc2g96zky4t4ma0j6lts0jjkv03euszstq4fkl` |
+| Taper validator (spend + mint) script hash, also the auction NFT **policy ID** | `f4d7311d4354431d8a7d2765ea3c0ac4528032f4ac4c0591277a3a17` |
+| Taper script address (live auctions) | `addr_test1wr6dwvgagd2yx8v205nkt63uptz99qpj7jkycpv3yaar59c8nmsaa` |
 | ContractsLibrary vesting script hash | `22de5b9b3db7c2e9f7cef943d5c8a6e667193114328c9676276a8bb1` |
 | Vesting script address (buyer and raise locks) | `addr_test1wq3dukum8kmu960hemu584wg5mnxwxf3zsege9nkya4ghvg0mmkaq` |
 | ContractsLibrary Settings **policy ID** (fee settings NFT) | `ae6ec5ed8df411ae35147a11f712326ed494f7588d01d2a25bf335af` |
 | Settings script address | `addr_test1wzhxa30d3h6prt34z3apracjxfhdf98htzxsr54zt0enttcu3skmr` |
 | Demo token `TAPER` policy ID | `50017a268a9aa5222627b12b5905258373c504e043345b1f6a21e6c8` |
+| First Taper validator, before the [self-review](#security-self-review) | `9947f3894fc230d680c2905d0ac4aaebbebe5afae0f94acc7c73c80a` at `addr_test1wzv50uufflprp45qc2g96zky4t4ma0j6lts0jjkv03euszstq4fkl` |
 
 ### Results
 
+On the current validator (`f4d7311d…`):
+
 | Run | What happened | Evidence |
 |---|---|---|
-| Demo-video sale, from the web app | 10 lots, 50 ada falling to 5 ada over 6 minutes; 1 lot bought at 42.8645 ada; settled; the buyer claimed 1,000 TAPER and the seller the 42.00721 ada raise, each vesting over 4 minutes | [`2e1d7276…e6c9`](https://preprod.cardanoscan.io/transaction/2e1d7276d5b4255d0c79d59584fc96d0f12c2284ce39c3f8b6fbe5a61a73e6c9), [`7ef0dd37…ea02`](https://preprod.cardanoscan.io/transaction/7ef0dd37a1e929a329a05a1147c2a56c6509fc109f90b7cd10279112ec0cea02), [`308d29ed…1e1b`](https://preprod.cardanoscan.io/transaction/308d29ed0a3db9b0fd4eb7737accc6bfcc7e509be251eabd1c0c4c3db5ed1e1b), [`3e7766cc…04fe`](https://preprod.cardanoscan.io/transaction/3e7766cc2de9fd8ba12e9e2467d19ff0ff70e9da9422c4e53e47c20f04aa04fe), [`61ecb4ce…bd66`](https://preprod.cardanoscan.io/transaction/61ecb4cec08756c53b69fa84aba7176ee869e3cabe6bccc4ce9fb1ed6dbfbd66) |
-| Complete sale | 10 lots, 10 ada falling to 2 ada over 15 minutes; two buys, settled by the buyer, three claims ([all 8 transactions](#the-complete-sale)) | [`119bdb16…deca`](https://preprod.cardanoscan.io/transaction/119bdb16a4bc4c1bc64821f0388694109e51b726c77a8cc6d3c27d1887dfdeca), [`270f0d8f…cffd`](https://preprod.cardanoscan.io/transaction/270f0d8f3b76ebdfa6a015bdcd5d74e1c90f612dce34d5f4c126a1beb567cffd) |
-| Web app with a test wallet | Start an auction, buy 2 lots, settle, claim both locks, from the page's own buttons | [`aade254d…422c`](https://preprod.cardanoscan.io/transaction/aade254de907a540c46a8f4c0638fa5c6f3131b63b9b3d51af40bf64e1e0422c), [`756256e0…4ccc`](https://preprod.cardanoscan.io/transaction/756256e0da42e8bd98f83941233588b9b900dc766edcac8d6e16ab4891314ccc), [`3307b70d…1a64`](https://preprod.cardanoscan.io/transaction/3307b70d42f80e3469a28aa14591ef86a05ca112e994cdcb98a65d3923b81a64), [`9dcd52f5…6d7b`](https://preprod.cardanoscan.io/transaction/9dcd52f5d7b95f7c05d95e6828bc7f40c9c9077fd8dc7268dcbfedc2208f6d7b), [`576db102…d524`](https://preprod.cardanoscan.io/transaction/576db102fec10a3163d700b3a506b254d9e0ecbbf7f8629b584bacc67ac0d524) |
-| Lace through the web app | 1 lot at 49.583278 ADA | [`07ef164c…0da3`](https://preprod.cardanoscan.io/transaction/07ef164c549fe4500b3d5fe39cca9a0039e1085581c732c3b11ec0ffb3850da3) |
-| Lace through the hosted site | 1 lot at 48.738639 ADA; 1,000 TAPER locked for the buyer's key | [`5900ec3d…f5a5`](https://preprod.cardanoscan.io/transaction/5900ec3d201cfc609413cab772a4431faac3434ae9ab95c1fac3cd6d7176f5a5) |
-| Partial claim from the web app | 641 of 1,000 TAPER had vested and were claimed; the other 359 stayed locked with the lock's 2 ada | [`ccace16f…d4eb`](https://preprod.cardanoscan.io/transaction/ccace16f07fbb73585635e6c2c23213b5c6e054e8d72f0a791f4e24ccd3ad4eb) |
-| No-sale settle | Supply and deposit back to the seller; no fee and no raise lock; the auction token burned | [`0114dd3c…df47`](https://preprod.cardanoscan.io/transaction/0114dd3c4a0227a3745622fabd81b8f3e8b2dc990f114e0306027441a8c9df47), [`9204a965…94d9`](https://preprod.cardanoscan.io/transaction/9204a96556515d992d00ebfb3735771cb8d7bef0a00d4b686fe6f0a0ec4894d9) |
-| Devnet attacks | On a fresh Yaci devnet, 7 attacks fail in script evaluation while the honest transaction passes in the same state | [`taper.integration.test.ts`](off-chain/src/taper.integration.test.ts) |
-| Validator tests | 32 Aiken tests: 24 refusals, 6 happy paths, 2 property tests; a mutation check backs the double-satisfaction rows | [`rules.test.ak`](on-chain/lib/taper/rules.test.ak) |
+| Complete sale | 10 lots, 10 ada falling to 2 ada over 12 minutes; buys at 9.553912 and 8.298356 ada; settled by the buyer; three claims ([all 8 transactions](#the-complete-sale)) | [`2e3674ac…5dd7`](https://preprod.cardanoscan.io/transaction/2e3674ac6005a740e42b8968f79346e76345f68b0c8b2d43b16b76e6a4085dd7), [`77a49872…8b3a`](https://preprod.cardanoscan.io/transaction/77a498729a93d1f15c53c65c0bd83e419f1bbdfb1216ebc80fec943859c78b3a) |
+| The self-review's attack | Between the two buys, a buy that also claims the buyer's first lock, built on preprod: refused in script evaluation by the Taper script (`Spend[0] failed`); built only, never submitted | the devnet test of the same attack, in [`taper.integration.test.ts`](off-chain/src/taper.integration.test.ts) |
+| No-sale settle | 5 lots, nothing bought: supply and deposit back to the seller; no fee and no raise lock; the auction token burned | [`5becd4f1…f442`](https://preprod.cardanoscan.io/transaction/5becd4f1be0bdf487dbc6261fb332f925697afb1c22ea078ddba334c85fdf442), [`ff2e6e68…9c82`](https://preprod.cardanoscan.io/transaction/ff2e6e68b8833ab664990e75cf92cbf3cec5c784afe133775120ad1aa7a49c82) |
+| Judges' auction | 100 lots of 1,000 TAPER, 50 ada falling to 5 ada until about 12:00 UTC on 20 Dec 2026; tokens vest over 7 days, the raise over 30 | [`c3c2f7e2…fad1`](https://preprod.cardanoscan.io/transaction/c3c2f7e23594e184a98f7b968016d21c094e77b76e80f43245d073a83adafad1) |
+| Devnet attacks | On a fresh Yaci devnet, 8 attacks fail in script evaluation while the honest transaction passes in the same state | [`taper.integration.test.ts`](off-chain/src/taper.integration.test.ts) |
+| Validator tests | 36 Aiken tests: 28 refusals, 6 happy paths, 2 property tests; mutation checks back the double-satisfaction and claim-inside rows | [`rules.test.ak`](on-chain/lib/taper/rules.test.ak) |
 
 #### The complete sale
 
 <details>
-<summary>10 lots of 1,000 TAPER, 10 ada falling to 2 ada over 15 minutes, 2% fee: 8 transactions</summary>
+<summary>10 lots of 1,000 TAPER, 10 ada falling to 2 ada over 12 minutes, 2% fee: 8 transactions</summary>
 
 | Step | Transaction |
 |---|---|
-| Launch fee Settings (200 bps) | [`f05fb016…4dd2`](https://preprod.cardanoscan.io/transaction/f05fb0164f9f9fc1f2cbc11f60bf53a2252bd034a4dcd08d774d758bc2cd4dd2) |
-| Create the auction | [`119bdb16…deca`](https://preprod.cardanoscan.io/transaction/119bdb16a4bc4c1bc64821f0388694109e51b726c77a8cc6d3c27d1887dfdeca) |
-| Buy 3 lots at 9.383512 ada each; 3,000 TAPER locked for the buyer | [`3c6cb105…39bf`](https://preprod.cardanoscan.io/transaction/3c6cb10549b4ca08a563263f88fa53e810fb68b2f5d645f32a518c6b1a6839bf) |
-| Buy 2 lots at 7.854623 ada each, later and cheaper | [`dccade65…4ebf`](https://preprod.cardanoscan.io/transaction/dccade65175f12e723122f60430100e32197bc7eb2756e53d64ed13a21334ebf) |
-| Settle, sent by the buyer: 42.982587 ada locked for the seller, 0.877195 ada fee, unsold tokens back | [`270f0d8f…cffd`](https://preprod.cardanoscan.io/transaction/270f0d8f3b76ebdfa6a015bdcd5d74e1c90f612dce34d5f4c126a1beb567cffd) |
-| Buyer claims both vested locks, 5,000 TAPER (library `claimParts`) | [`95e528ed…ff70`](https://preprod.cardanoscan.io/transaction/95e528ed6d930bcaa30c08043371686c7bea122523ee424b4b45797699edff70), [`24057fed…7555`](https://preprod.cardanoscan.io/transaction/24057fed4d8bc25e4da73f919ed8d1ee338602de37220cee85f5cb23615c7555) |
-| Seller claims the vested raise, 42.982587 ada (library `claimParts`) | [`3a43b2b7…cbcc`](https://preprod.cardanoscan.io/transaction/3a43b2b7edeeb976866848490ec76560413deaee24ffe70d40e3ea808929cbcc) |
+| Fee Settings (200 bps), launched for the first deployment and reused | [`f05fb016…4dd2`](https://preprod.cardanoscan.io/transaction/f05fb0164f9f9fc1f2cbc11f60bf53a2252bd034a4dcd08d774d758bc2cd4dd2) |
+| Create the auction | [`2e3674ac…5dd7`](https://preprod.cardanoscan.io/transaction/2e3674ac6005a740e42b8968f79346e76345f68b0c8b2d43b16b76e6a4085dd7) |
+| Buy 1 lot at 9.553912 ada; 1,000 TAPER locked for the buyer | [`99d318c5…10fd`](https://preprod.cardanoscan.io/transaction/99d318c52972cdc93450cdd7d15f90b6fa65a52c4c02fae8f9f72ecc35e610fd) |
+| Buy 1 lot at 8.298356 ada, later and cheaper | [`028ee0cb…447b`](https://preprod.cardanoscan.io/transaction/028ee0cb7388e4e8d8995563b7e60988536b7659987434853e20c0e7b0ef447b) |
+| Settle, sent by the buyer: 17.495223 ada locked for the seller, 0.357045 ada fee, 8,000 unsold TAPER and the deposit back | [`77a49872…8b3a`](https://preprod.cardanoscan.io/transaction/77a498729a93d1f15c53c65c0bd83e419f1bbdfb1216ebc80fec943859c78b3a) |
+| Buyer claims both vested locks, 2,000 TAPER (library `claimParts`) | [`98eeff24…2682`](https://preprod.cardanoscan.io/transaction/98eeff2499c0cb4ab9ae1061a705895f82f0bdbe9b331678ce1d122480da2682), [`b63ea047…1a47`](https://preprod.cardanoscan.io/transaction/b63ea0471d128c1216fc1722b9c4365c7726d2bef27fdf3ceee49266e53c1a47) |
+| Seller claims the vested raise, 17.495223 ada (library `claimParts`) | [`6131bdc4…2f6e`](https://preprod.cardanoscan.io/transaction/6131bdc45d90102bf1641197200aaa8a5e081100e3a8c06fcacfffaa8a7a2f6e) |
 
 </details>
+
+#### Earlier runs, on the first validator
+
+Before the [self-review](#security-self-review), at `addr_test1wzv50uufflprp45qc2g96zky4t4ma0j6lts0jjkv03euszstq4fkl`.
+The demo video shows the first of these.
+
+| Run | What happened | Evidence |
+|---|---|---|
+| Demo-video sale, from the web app | 10 lots, 50 ada falling to 5 ada over 6 minutes; 1 lot bought at 42.8645 ada; settled; the buyer claimed 1,000 TAPER and the seller the 42.00721 ada raise, each vesting over 4 minutes | [`2e1d7276…e6c9`](https://preprod.cardanoscan.io/transaction/2e1d7276d5b4255d0c79d59584fc96d0f12c2284ce39c3f8b6fbe5a61a73e6c9), [`7ef0dd37…ea02`](https://preprod.cardanoscan.io/transaction/7ef0dd37a1e929a329a05a1147c2a56c6509fc109f90b7cd10279112ec0cea02), [`308d29ed…1e1b`](https://preprod.cardanoscan.io/transaction/308d29ed0a3db9b0fd4eb7737accc6bfcc7e509be251eabd1c0c4c3db5ed1e1b), [`3e7766cc…04fe`](https://preprod.cardanoscan.io/transaction/3e7766cc2de9fd8ba12e9e2467d19ff0ff70e9da9422c4e53e47c20f04aa04fe), [`61ecb4ce…bd66`](https://preprod.cardanoscan.io/transaction/61ecb4cec08756c53b69fa84aba7176ee869e3cabe6bccc4ce9fb1ed6dbfbd66) |
+| First complete sale | 10 lots, 10 ada falling to 2 ada over 15 minutes; 3 lots at 9.383512 ada, then 2 at 7.854623; settled by the buyer: 42.982587 ada locked for the seller, 0.877195 ada fee; three claims | [`119bdb16…deca`](https://preprod.cardanoscan.io/transaction/119bdb16a4bc4c1bc64821f0388694109e51b726c77a8cc6d3c27d1887dfdeca), [`3c6cb105…39bf`](https://preprod.cardanoscan.io/transaction/3c6cb10549b4ca08a563263f88fa53e810fb68b2f5d645f32a518c6b1a6839bf), [`dccade65…4ebf`](https://preprod.cardanoscan.io/transaction/dccade65175f12e723122f60430100e32197bc7eb2756e53d64ed13a21334ebf), [`270f0d8f…cffd`](https://preprod.cardanoscan.io/transaction/270f0d8f3b76ebdfa6a015bdcd5d74e1c90f612dce34d5f4c126a1beb567cffd), [`95e528ed…ff70`](https://preprod.cardanoscan.io/transaction/95e528ed6d930bcaa30c08043371686c7bea122523ee424b4b45797699edff70), [`24057fed…7555`](https://preprod.cardanoscan.io/transaction/24057fed4d8bc25e4da73f919ed8d1ee338602de37220cee85f5cb23615c7555), [`3a43b2b7…cbcc`](https://preprod.cardanoscan.io/transaction/3a43b2b7edeeb976866848490ec76560413deaee24ffe70d40e3ea808929cbcc) |
+| Web app with a test wallet | Start an auction, buy 2 lots, settle, claim both locks, from the page's own buttons | [`aade254d…422c`](https://preprod.cardanoscan.io/transaction/aade254de907a540c46a8f4c0638fa5c6f3131b63b9b3d51af40bf64e1e0422c), [`756256e0…4ccc`](https://preprod.cardanoscan.io/transaction/756256e0da42e8bd98f83941233588b9b900dc766edcac8d6e16ab4891314ccc), [`3307b70d…1a64`](https://preprod.cardanoscan.io/transaction/3307b70d42f80e3469a28aa14591ef86a05ca112e994cdcb98a65d3923b81a64), [`9dcd52f5…6d7b`](https://preprod.cardanoscan.io/transaction/9dcd52f5d7b95f7c05d95e6828bc7f40c9c9077fd8dc7268dcbfedc2208f6d7b), [`576db102…d524`](https://preprod.cardanoscan.io/transaction/576db102fec10a3163d700b3a506b254d9e0ecbbf7f8629b584bacc67ac0d524) |
+| Lace through the web app | 1 lot at 49.583278 ADA | [`07ef164c…0da3`](https://preprod.cardanoscan.io/transaction/07ef164c549fe4500b3d5fe39cca9a0039e1085581c732c3b11ec0ffb3850da3) |
+| Lace through the hosted site | 1 lot at 48.738639 ADA; 1,000 TAPER locked for the buyer's key | [`5900ec3d…f5a5`](https://preprod.cardanoscan.io/transaction/5900ec3d201cfc609413cab772a4431faac3434ae9ab95c1fac3cd6d7176f5a5) |
+| Partial claim from the web app | 641 of 1,000 TAPER had vested and were claimed; the other 359 stayed locked with the lock's 2 ada | [`ccace16f…d4eb`](https://preprod.cardanoscan.io/transaction/ccace16f07fbb73585635e6c2c23213b5c6e054e8d72f0a791f4e24ccd3ad4eb) |
+| First no-sale settle | Supply and deposit back to the seller; no fee and no raise lock; the auction token burned | [`0114dd3c…df47`](https://preprod.cardanoscan.io/transaction/0114dd3c4a0227a3745622fabd81b8f3e8b2dc990f114e0306027441a8c9df47), [`9204a965…94d9`](https://preprod.cardanoscan.io/transaction/9204a96556515d992d00ebfb3735771cb8d7bef0a00d4b686fe6f0a0ec4894d9) |
 
 ## Real Cardano traps we hit and fixed
 
@@ -372,6 +411,9 @@ npx tsx src/cli.ts claim <txHash#index>         # claim what has vested
 - **One auction is one UTxO**, so buys are serialized, about one per block.
   Splitting an auction into parallel lots is future work.
 - **The smallest buy is one lot**, and the seller sizes the lot.
+- **Vesting schedules are the seller's choice.** Taper enforces the schedules in the
+  auction datum, which the page shows before anyone buys, not a minimum length; a
+  launchpad that wants minimums can require them in its own listing rules.
 - **Plain native tokens only**; CIP-113 programmable tokens are out of scope.
 - A buy is valid from the slot of the latest block, because the ledger refuses
   a start after its tip. On preprod the tip can trail the clock by up to a
