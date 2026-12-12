@@ -15,6 +15,7 @@ import {
   spend,
   validity,
   type Data,
+  type NativeScript,
   type PartEntry,
   type PlutusScript,
   type UTxO,
@@ -389,6 +390,8 @@ export function createParts(p: {
   settingsUtxo: UTxO;
   datum: AuctionDatum;
   allowScriptSeller?: boolean;
+  /** The native script locking the seed, for a seller (a multisig treasury, say) that holds its tokens at one. */
+  seedScript?: NativeScript;
 }): { parts: PartEntry[]; nft: string } {
   const { deployment: dep, datum: d } = p;
   checkSeller(d.seller, p.allowScriptSeller);
@@ -398,7 +401,7 @@ export function createParts(p: {
   return {
     nft,
     parts: [
-      spend.pubKey({ utxo: p.seedUtxo }),
+      p.seedScript ? spend.native({ utxo: p.seedUtxo, script: p.seedScript }) : spend.pubKey({ utxo: p.seedUtxo }),
       referenceInput({ utxo: p.settingsUtxo }),
       mint.plutus({
         script,

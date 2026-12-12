@@ -4,10 +4,18 @@ import {
   MeshWallet,
   TxBuilder,
   YaciProvider,
+  certificate,
+  collateral,
   deserializeAddress,
   mint,
+  output,
   resolveNativeScriptHash,
+  scriptAddress,
+  serializeAddressObj,
+  serializeRewardAddress,
+  spend,
   stringToHex,
+  withdrawal,
   type NativeScript,
   type PartEntry,
   type UTxO,
@@ -20,6 +28,7 @@ import {
   buyParts,
   chainNow,
   createParts,
+  credentialAddress,
   deploymentFor,
   feeSettingsScript,
   keyCredential,
@@ -105,6 +114,17 @@ const quantity = (u: UTxO[], unit: string) =>
   let base: AuctionDatum;
   const nfts: string[] = [];
   let lockRef = "";
+  // A 2-of-3 native multisig treasury as a seller: seller and trustee sign, a third key does not.
+  let trustee: Actor, treasury: string, treasuryScript: NativeScript, treasuryHash = "", treasuryNft = "", treasuryUnit = "";
+
+  /** Build with the treasury taking the change, signed by two of its three members. */
+  async function runTreasury(parts: PartEntry[]): Promise<string> {
+    const built = await builder.build(parts, { payer: { changeAddress: treasury, utxos: [] } });
+    await built.sign({ signers: [seller.wallet, trustee.wallet], partial: false });
+    await built.submit();
+    await poll(() => provider.fetchUTxOs(built.txHash), (u) => u.length > 0);
+    return built.txHash;
+  }
 
   const auction = async (nft: string): Promise<Auction> => {
     const a = (await listAuctions(provider, dep)).find((x) => x.nft === nft);
@@ -165,6 +185,35 @@ const quantity = (u: UTxO[], unit: string) =>
     }
     const live = await poll(() => listAuctions(provider, dep), (a) => a.length === 2);
     expect(live.map((a) => a.remaining)).toEqual([1000n, 1000n]);
+  }, 180_000);
+
+  it("a 2-of-3 native multisig treasury lists its tokens and registers its stake credential; someone buys", async () => {
+    trustee = await actor("20");
+    const third = await actor("5");
+    treasuryScript = { type: "atLeast", required: 2, scripts: [seller, trustee, third].map((m) => ({ type: "sig" as const, keyHash: m.key })) };
+    treasuryHash = resolveNativeScriptHash(treasuryScript);
+    treasury = serializeAddressObj(scriptAddress(treasuryHash, treasuryHash, true), 0);
+    const policy: NativeScript = { type: "sig", keyHash: seller.key };
+    treasuryUnit = resolveNativeScriptHash(policy) + stringToHex("DAOT");
+    await run(seller, [
+      mint.native({ script: policy, assets: { [stringToHex("DAOT")]: 1000n } }),
+      output({ address: treasury, value: { lovelace: 20_000_000n, [treasuryUnit]: 1000n } }),
+    ]);
+    const [seed] = await poll(() => provider.fetchAddressUTxOs(treasury), (u) => u.length > 0);
+    const settings = await readFeeSettings(provider, dep);
+    const datum = { ...base, seller: { kind: "script" as const, hash: treasuryHash }, tokenPolicy: treasuryUnit.slice(0, 56), tokenName: treasuryUnit.slice(56) };
+    const { parts, nft } = createParts({ deployment: dep, seedUtxo: seed, settingsUtxo: settings.utxo, datum, allowScriptSeller: true, seedScript: treasuryScript });
+    const [coll] = await trustee.wallet.getUtxos();
+    await runTreasury([
+      ...parts,
+      certificate.stakeRegistration({ stake: serializeRewardAddress(treasuryHash, true, 0), witness: { native: treasuryScript } }),
+      collateral({ utxo: coll }),
+    ]);
+    treasuryNft = nft;
+    const a = await poll(() => auction(nft), () => true);
+    const r = buyParts({ deployment: dep, auction: a, lots: 1n, buyer: keyCredential(operator.address), now: await chainNow(provider, builder), clock: builder });
+    await run(operator, r.parts);
+    expect((await poll(() => auction(nft), (x) => x.remaining === 900n)).remaining).toBe(900n);
   }, 180_000);
 
   it("REFUSES an auction whose fee differs from Settings", async () => {
@@ -255,6 +304,15 @@ const quantity = (u: UTxO[], unit: string) =>
     console.log("diverted raise:", (await refused(attacker, r.parts)).slice(0, 160));
   }, 240_000);
 
+  it("anyone settles the treasury's auction: its raise vests to the treasury's script, its unsold tokens go back", async () => {
+    const a = await auction(treasuryNft);
+    const r = settleParts({ deployment: dep, auction: a, now: await chainNow(provider, builder), clock: builder, sellerAddress: credentialAddress({ kind: "script", hash: treasuryHash }) });
+    const outs = await provider.fetchUTxOs(await run(buyer, r.parts));
+    const raiseLock = outs.find((u) => u.output.address === dep.vestingAddress)!;
+    expect(lockDatumFromCbor(raiseLock.output.plutusData!).beneficiary).toEqual({ kind: "script", hash: treasuryHash });
+    expect(quantity(outs.filter((u) => u.output.address === credentialAddress({ kind: "script", hash: treasuryHash })), treasuryUnit)).toBe(900n);
+  }, 120_000);
+
   it("anyone settles: raise vests to the seller, fee to the operator, unsold tokens back", async () => {
     const a = await auction(nfts[0]);
     const operatorBefore = lovelace(await provider.fetchAddressUTxOs(operator.address));
@@ -295,5 +353,22 @@ const quantity = (u: UTxO[], unit: string) =>
       return b === seller.key || b === buyer.key;
     });
     expect(ours).toEqual([]);
+  }, 120_000);
+
+  it("the treasury claims its raise by a withdraw-0 of its native script and sweeps the return, two of three signing", async () => {
+    await wait(Math.max(0, base.raiseVesting.end + 3_000 - Date.now()));
+    const raiseLock = (await provider.fetchAddressUTxOs(dep.vestingAddress)).find(
+      (u) => u.output.plutusData && lockDatumFromCbor(u.output.plutusData).beneficiary.hash === treasuryHash,
+    )!;
+    const raise = lovelace([raiseLock]);
+    const [ret] = await provider.fetchAddressUTxOs(credentialAddress({ kind: "script", hash: treasuryHash }));
+    const claim = claimParts({ vestingUtxo: raiseLock, datum: lockDatumFromCbor(raiseLock.output.plutusData!), validFrom: await chainNow(provider, builder), authorizer: { manual: true }, minUtxoLovelace: MIN_LOCK_LOVELACE });
+    const [coll] = await trustee.wallet.getUtxos();
+    const before = lovelace(await provider.fetchAddressUTxOs(treasury));
+    await runTreasury([...claim, withdrawal.native({ amount: 0n, script: treasuryScript }), spend.native({ utxo: ret, script: treasuryScript }), collateral({ utxo: coll })]);
+    const after = await poll(() => provider.fetchAddressUTxOs(treasury), (u) => quantity(u, treasuryUnit) === 900n);
+    expect(lovelace(after) - before).toBeGreaterThan(raise);
+    const left = (await provider.fetchAddressUTxOs(dep.vestingAddress)).filter((u) => u.output.plutusData && lockDatumFromCbor(u.output.plutusData).beneficiary.hash === treasuryHash);
+    expect(left).toEqual([]);
   }, 120_000);
 });
