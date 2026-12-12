@@ -626,3 +626,132 @@ test settle_raise_lock_with_a_stake_credential() fail {
     800,
   )
 }
+
+// ---------------------------------------------------------------- properties over random buys and settles
+//
+// Each property drives the validator's own rules with random lots, times and
+// amounts. A `fail` property passes only if every random case is refused.
+
+/// A buy of `lots` from an auction holding `held` tokens, at time `t`,
+/// paying `cost`, with the tokens locked for `beneficiary`.
+fn random_buy(lots: Int, held: Int, t: Int, cost: Int, beneficiary: ByteArray) -> Bool {
+  let d = datum()
+  let sold = lots * d.lot_size
+  validate_buy(
+    d,
+    lots,
+    VerificationKey(buyer_key),
+    0,
+    1,
+    auction_ref(0),
+    vesting,
+    buy_tx(
+      [auction_input(0, d, held, 0)],
+      auction_output(d, held - sold, cost),
+      buyer_lock(beneficiary, d.buyer_vesting, sold),
+      t,
+      t + 1,
+    ),
+  )
+}
+
+/// Lots to buy, extra lots left over, and a time inside the sale.
+fn buy_case() -> Fuzzer<(Int, Int, Int)> {
+  fuzz.tuple3(fuzz.int_between(1, 10), fuzz.int_between(0, 10), fuzz.int_between(1000, 10999))
+}
+
+test prop_buy_at_the_curve_price_is_accepted((lots, extra, t) via buy_case()) {
+  random_buy(lots, ( lots + extra ) * 100, t, price_at(datum(), t) * lots, buyer_key)
+}
+
+test prop_buy_underpaying_by_any_amount_is_refused(
+  ((lots, extra, t), short) via fuzz.both(buy_case(), fuzz.int_between(1, 1_000_000)),
+) fail {
+  random_buy(lots, ( lots + extra ) * 100, t, price_at(datum(), t) * lots - short, buyer_key)
+}
+
+test prop_buy_more_lots_than_remain_is_refused(
+  (held_lots, over, t) via fuzz.tuple3(
+    fuzz.int_between(0, 9),
+    fuzz.int_between(1, 5),
+    fuzz.int_between(1000, 10999),
+  ),
+) fail {
+  let lots = held_lots + over
+  random_buy(lots, held_lots * 100, t, price_at(datum(), t) * lots, buyer_key)
+}
+
+/// Any 28-byte key hash other than the buyer's.
+fn other_key() -> Fuzzer<ByteArray> {
+  fuzz.such_that(fuzz.bytearray_fixed(28), fn(k) { k != buyer_key })
+}
+
+test prop_buy_lock_for_any_other_key_is_refused(
+  ((lots, extra, t), other) via fuzz.both(buy_case(), other_key()),
+) fail {
+  random_buy(lots, ( lots + extra ) * 100, t, price_at(datum(), t) * lots, other)
+}
+
+/// A settle at time `t` of an auction with `proceeds` lovelace raised and
+/// `remaining` tokens unsold, sending `raise` to the seller's lock.
+fn random_settle(proceeds: Int, remaining: Int, t: Int, raise: Int) -> Bool {
+  let d = datum()
+  let fee = proceeds * d.fee_bps / 10000
+  validate_settle(
+    d,
+    0,
+    1,
+    2,
+    auction_ref(0),
+    vesting,
+    settle_tx(
+      [auction_input(0, d, remaining, proceeds)],
+      [
+        raise_lock(seller_key, d.raise_vesting, raise),
+        Output {
+          address: d.fee_address,
+          value: assets.from_lovelace(fee),
+          datum: NoDatum,
+          reference_script: None,
+        },
+        return_out(remaining),
+      ],
+      -1,
+      t,
+    ),
+  )
+}
+
+fn exact_raise(proceeds: Int) -> Int {
+  proceeds - proceeds * datum().fee_bps / 10000
+}
+
+test prop_settle_with_the_exact_split_is_accepted(
+  (proceeds, remaining, t) via fuzz.tuple3(
+    fuzz.int_between(100, 10_000_000_000),
+    fuzz.int_between(0, 1000),
+    fuzz.int_between(11000, 100_000),
+  ),
+) {
+  random_settle(proceeds, remaining, t, exact_raise(proceeds))
+}
+
+test prop_settle_raise_short_by_any_amount_is_refused(
+  (proceeds, short, t) via fuzz.tuple3(
+    fuzz.int_between(100, 10_000_000_000),
+    fuzz.int_between(1, 98),
+    fuzz.int_between(11000, 100_000),
+  ),
+) fail {
+  random_settle(proceeds, 800, t, exact_raise(proceeds) - short)
+}
+
+test prop_settle_before_the_end_with_supply_left_is_refused(
+  (proceeds, remaining, t) via fuzz.tuple3(
+    fuzz.int_between(100, 10_000_000_000),
+    fuzz.int_between(1, 1000),
+    fuzz.int_between(1000, 10999),
+  ),
+) fail {
+  random_settle(proceeds, remaining, t, exact_raise(proceeds))
+}

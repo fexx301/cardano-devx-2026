@@ -26,7 +26,7 @@ rules; nobody has to take them on trust.
 | **For** | Projects launching a token, DAOs selling treasury tokens for ada, and launchpads that want a sale engine with verifiable locks |
 | **Cardano stack** | cardano-init scaffold · one Aiken (Plutus V3) validator for spend and mint · ContractsLibrary linear vesting, Settings and claim builder · MeshJS 2 · Yaci DevKit devnet · Demeter for the hosted site's chain reads ([how the library is used](#how-contractslibrary-is-used)) |
 | **Network & license** | Live on preprod ([addresses and policy IDs](#live-on-preprod)) · web app hosted at [taper-wheat.vercel.app](https://taper-wheat.vercel.app) · [MIT License](LICENSE) |
-| **Verified results** | `36/36` Aiken tests (28 refusals) · `8/8` attacks refused on a local devnet · `20/20` off-chain tests · a [security self-review](#security-self-review) whose two findings are fixed and redeployed · a full sale and a web-app buy on preprod on the fixed validator · five attacks on the live auction, refused by a preprod node, from the page · earlier, a partial claim and a Lace buy through the hosted site |
+| **Verified results** | `43/43` Aiken tests (28 refusals, 9 property tests over random cases) · `8/8` attacks refused on a local devnet · `20/20` off-chain tests · a [security self-review](#security-self-review) whose two findings are fixed and redeployed · a full sale and a web-app buy on preprod on the fixed validator · five attacks on the live auction, refused by a preprod node, from the page · earlier, a partial claim and a Lace buy through the hosted site |
 | **Honest scope** | Plain native tokens · pay-as-bid, with no refund down to a final price · one auction is one UTxO, so buys queue at about one per block · vesting schedules are the seller's choice, shown to buyers before they buy · every visitor to the hosted site shares one Demeter port |
 
 **[▶ Demo](https://youtu.be/UyZrNYmN9TA)** · **[Live app](https://taper-wheat.vercel.app)** · **[Verify it](#verify-it)** · **[A sale, step by step](#a-sale-with-taper)** · **[What it refuses](#what-the-validator-refuses)** · **[Results](#results)** · **[Traps we hit](#real-cardano-traps-we-hit-and-fixed)** · **[Specification](spec/taper.md)** · **[Pitch deck](pitch/taper-pitch.pdf)**
@@ -57,11 +57,11 @@ checked in the same transaction that creates them.
 
 1. **The market sets the price, and rushing doesn't pay.** Buyers pay the curve price at the
    moment their transaction becomes valid. The price only falls and the ledger refuses a start
-   time in the future, so a buyer can only overpay. Two property tests check the curve
-   ([T3](spec/taper.md#7-invariants)).
+   time in the future, so a buyer can only overpay. Property tests check the curve and the buy rule over random
+   lots and times ([T3](spec/taper.md#7-invariants)).
 2. **Every purchase vests, and the validator checks the lock.** The library doesn't check a
    vesting lock when it's created, so Taper does: a Buy must send the tokens to a lock whose
-   datum is exactly the buyer and the advertised schedule. 28 Aiken refusal tests and 8 devnet
+   datum is exactly the buyer and the advertised schedule. 28 Aiken refusal tests, five refusal properties and 8 devnet
    attacks back it ([what it refuses](#what-the-validator-refuses)), and a self-review's two
    findings are fixed and redeployed ([self-review](#security-self-review)).
 3. **The raise vests too, and anyone can settle.** After the end or a sell-out, any wallet can
@@ -95,7 +95,7 @@ are in the [next table](#requirements-and-where-each-one-is).
 | Technical execution | One validator for spend and mint; price at the validity lower bound; one Taper input and no vesting input per transaction against double satisfaction; builders take the start time from the chain tip ([how it works](#how-it-works), [traps we hit](#real-cardano-traps-we-hit-and-fixed)) |
 | Innovation | Price discovery and enforced vesting in one sale. ContractsLibrary lists auctions as unbuilt ([#13](https://github.com/input-output-hk/contracts-library/issues/13)); Taper builds one from the library's own pieces |
 | Completion | A full sale on preprod on the fixed validator and a buy from the web app's own button; on the first validator, every step from the web app and a Lace buy through the hosted site; `just build` and `just test` green ([results](#results), [verify it](#verify-it)) |
-| Security | 28 Aiken refusal tests, 2 property tests, 8 devnet attacks, five attacks anyone can run against the live auction from the page, two mutation checks and a threat model; a self-review found two holes, both fixed, tested and redeployed ([self-review](#security-self-review), [what it refuses](#what-the-validator-refuses), [spec §8](spec/taper.md#8-threat-model)) |
+| Security | 28 Aiken refusal tests, 9 property tests over random cases (5 of them refusals), 8 devnet attacks, five attacks anyone can run against the live auction from the page, two mutation checks and a threat model; a self-review found two holes, both fixed, tested and redeployed ([self-review](#security-self-review), [what it refuses](#what-the-validator-refuses), [spec §8](spec/taper.md#8-threat-model)) |
 | Tools | First commit from cardano-init; ContractsLibrary's vesting, Settings, claim builder and NFT naming, each load-bearing; a library bug reported upstream ([how the library is used](#how-contractslibrary-is-used), [#139](https://github.com/input-output-hk/contracts-library/issues/139)) |
 
 ## Requirements, and where each one is
@@ -145,12 +145,12 @@ From 10 seconds to 6 minutes, the first two with nothing to install:
 3. **Run the validator tests (seconds, needs Aiken 1.1.24):**
    ```bash
    cd on-chain && aiken check
-   # expected: 36 tests | 36 passed | 0 failed
+   # expected: 43 tests | 43 passed | 0 failed
    ```
 4. **Run everything, devnet included (about 6 minutes; needs just, Node 20+, Aiken, Yaci DevKit and Docker).** [CI](https://github.com/fexx301/cardano-devx-2026/actions/workflows/ci.yml) runs the same on every push.
    ```bash
    just build && just test
-   # expected: 36 Aiken tests pass, 20 off-chain tests pass (13 of them on a fresh Yaci devnet), then "All tests passed"
+   # expected: 43 Aiken tests pass, 20 off-chain tests pass (13 of them on a fresh Yaci devnet), then "All tests passed"
    ```
 
 ## How it works
@@ -193,16 +193,16 @@ script and its NFT minting policy. The rules live in
 ### What the validator refuses
 
 Every row is a test that must fail. Aiken tests are in
-[`on-chain/lib/taper/rules.test.ak`](on-chain/lib/taper/rules.test.ak) (36 tests: 28 refusals, 6 happy paths, 2
-property tests); devnet tests are in
+[`on-chain/lib/taper/rules.test.ak`](on-chain/lib/taper/rules.test.ak) (43 tests: 28 refusals, 6 happy paths and 9 property
+tests, each run on 100 random cases); devnet tests are in
 [`off-chain/src/taper.integration.test.ts`](off-chain/src/taper.integration.test.ts), where each attack must fail in
 script evaluation while the honest transaction succeeds in the same state.
 
 | Attack | Aiken test | Also on devnet |
 |---|---|---|
-| Pay one lovelace less than the curve price | `buy_underpays_by_one_lovelace` | ✓ |
+| Pay one lovelace less than the curve price | `buy_underpays_by_one_lovelace`, and `prop_buy_underpaying_by_any_amount_is_refused` | ✓ |
 | Pay a later, lower price on a transaction valid from an earlier time | `buy_backdated_lower_bound_pays_the_earlier_price` | |
-| Lock the buyer's tokens for someone else | `buy_lock_for_someone_else` | ✓ |
+| Lock the buyer's tokens for someone else | `buy_lock_for_someone_else`, and `prop_buy_lock_for_any_other_key_is_refused` | ✓ |
 | Take the tokens unlocked | `buy_liquid_tokens_instead_of_a_lock` | ✓ |
 | Lock with a shorter schedule than advertised | `buy_lock_with_a_shorter_schedule` | |
 | Two auctions in one transaction share one lock (double satisfaction) | `double_satisfaction_two_auctions_one_lock` | ✓ |
@@ -212,7 +212,7 @@ script evaluation while the honest transaction succeeds in the same state.
 | Give a lock a stake part, so whoever builds it stakes and votes with the locked ada | `buy_lock_with_a_stake_credential`, `settle_raise_lock_with_a_stake_credential` | |
 | Buy from a fake auction UTxO without the NFT | `buy_from_a_fake_auction_without_nft` | |
 | Rewrite the auction terms in the continuing output | `buy_rewrites_the_terms` | |
-| Settle early with supply left, to dump it | `settle_early_with_supply_left` | ✓ |
+| Settle early with supply left, to dump it | `settle_early_with_supply_left`, and `prop_settle_before_the_end_with_supply_left_is_refused` | ✓ |
 | Pay the raise to the settler | `settle_raise_to_someone_else` | ✓ |
 | Pay the raise to the seller unlocked | `settle_raise_paid_liquid_to_the_seller` | |
 | Count one output as both fee and return | `settle_one_output_counted_as_fee_and_return` | |
@@ -226,6 +226,14 @@ supply at creation and a seller set to the vesting script. Mutation checks back
 the double-satisfaction rows: removing the one-Taper-input rule makes exactly the
 two shared-lock tests fail, and removing the no-vesting-input rule makes exactly
 the two claim-inside tests fail.
+
+Property tests drive the same rules over 100 random cases each. Five must be refused in
+every case: underpaying by any amount, buying more lots than remain, locking for any other
+key, a raise lock short by any amount, and settling early with any supply left. Two must be
+accepted in every case: a buy at the curve price and a settle with the exact split, across
+random lots, times and amounts. Removing the payment rule makes exactly the two
+underpayment tests and the underpayment property fail; removing the settle end-time rule,
+exactly the early-settle test and its property.
 
 ### Security self-review
 
@@ -283,7 +291,7 @@ On the current validator (`f4d7311d…`):
 | Web-app buy | 1 lot of the judges' auction from the page's own Buy button, with a test wallet, reading and submitting through Demeter: 49.883109 ada paid; 1,000 TAPER locked for the buyer's key, with no stake part | [`f17b7dcc…fdd6`](https://preprod.cardanoscan.io/transaction/f17b7dcc213f2420fadb893ccf791d0c66d7033e5735b1ea2c9d12774eb0fdd6) |
 | Judges' auction | 100 lots of 1,000 TAPER, 50 ada falling to 5 ada until about 12:00 UTC on 20 Dec 2026; tokens vest over 7 days, the raise over 30 | [`c3c2f7e2…fad1`](https://preprod.cardanoscan.io/transaction/c3c2f7e23594e184a98f7b968016d21c094e77b76e80f43245d073a83adafad1) |
 | Devnet attacks | On a fresh Yaci devnet, 8 attacks fail in script evaluation while the honest transaction passes in the same state | [`taper.integration.test.ts`](off-chain/src/taper.integration.test.ts) |
-| Validator tests | 36 Aiken tests: 28 refusals, 6 happy paths, 2 property tests; mutation checks back the double-satisfaction and claim-inside rows | [`rules.test.ak`](on-chain/lib/taper/rules.test.ak) |
+| Validator tests | 43 Aiken tests: 28 refusals, 6 happy paths, 9 property tests over 100 random cases each; mutation checks back the double-satisfaction, claim-inside, payment and settle-timing rules | [`rules.test.ak`](on-chain/lib/taper/rules.test.ak) |
 
 #### The complete sale
 
