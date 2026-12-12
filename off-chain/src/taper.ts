@@ -234,15 +234,16 @@ export const DEFAULT_DEPOSIT = 3_000_000n;
 
 /**
  * The raise lock names the seller as beneficiary and locker, and ContractsLibrary vesting lets a script claim or
- * recover a lock only through a withdrawal keyed by that script. The library's smart wallet has no withdrawal
- * handler, so a raise locked for it could never leave the lock. The validator accepts any seller credential, so
+ * recover a lock only through a withdrawal keyed by that script. The library's smart-wallet validator has no
+ * withdraw handler, so a raise locked for it could never leave the lock; its delegate withdraw-0 scripts have no
+ * spend handler, so a return output paid to one could never be spent. The validator accepts any seller credential, so
  * Taper's builders refuse a script seller unless the caller has checked the script and passes `allowScriptSeller`.
  */
 export function checkSeller(seller: Credential, allowScriptSeller = false): void {
   if (seller.kind === "script" && !allowScriptSeller)
     throw new Error(
       "The seller is a script. The raise lock can be claimed by a script only through a withdrawal, and ContractsLibrary's " +
-        "smart wallet has no withdrawal handler, so its raise would be stranded. Sell from a key, or pass allowScriptSeller for a script you have checked.",
+        "smart-wallet validator cannot be invoked by one, so its raise would be stranded. Sell from a key, or pass allowScriptSeller for a script you have checked.",
     );
 }
 

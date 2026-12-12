@@ -447,10 +447,12 @@ npx tsx src/cli.ts claim <txHash#index>         # claim what has vested
   launchpad that wants minimums can require them in its own listing rules.
 - **Sell from a key, not from a library smart wallet.** Settle locks the raise in a vesting UTxO
   whose beneficiary and locker are both the seller, and the library lets a script claim or recover
-  a lock only through a withdrawal keyed by that script. ContractsLibrary's smart wallet has no
-  withdrawal handler (its `else` fails), so a raise locked for it could never be claimed or
-  recovered. Anyone may settle, so the settler also builds the return output, and a plain output at
-  the wallet's address lacks the wallet NFT and datum the wallet needs to spend it. The validator
+  a lock only through a withdrawal keyed by that script. In ContractsLibrary v0.2.0 the smart
+  wallet's own validator has only spend and mint handlers (its `else` fails), so a raise locked for
+  it could never be claimed or recovered. Its delegate withdraw-0 scripts can be invoked, but they
+  have no spend handler, so with a delegate as the seller the return output (deposit and unsold
+  tokens) would be stranded instead. Anyone may settle, so the settler also builds that return
+  output. The validator
   accepts any seller credential, so Taper's builders refuse a script seller unless the caller opts
   in for a script it has checked (`checkSeller` in [`off-chain/src/taper.ts`](off-chain/src/taper.ts),
   with a unit test). Found on 12 December while preparing a DAO treasury sale; a script seller is
