@@ -233,6 +233,20 @@ const RECOVERY_GRACE = 365 * 24 * 60 * MINUTE;
 export const DEFAULT_DEPOSIT = 3_000_000n;
 
 /**
+ * The raise lock names the seller as beneficiary and locker, and ContractsLibrary vesting lets a script claim or
+ * recover a lock only through a withdrawal keyed by that script. The library's smart wallet has no withdrawal
+ * handler, so a raise locked for it could never leave the lock. The validator accepts any seller credential, so
+ * Taper's builders refuse a script seller unless the caller has checked the script and passes `allowScriptSeller`.
+ */
+export function checkSeller(seller: Credential, allowScriptSeller = false): void {
+  if (seller.kind === "script" && !allowScriptSeller)
+    throw new Error(
+      "The seller is a script. The raise lock can be claimed by a script only through a withdrawal, and ContractsLibrary's " +
+        "smart wallet has no withdrawal handler, so its raise would be stranded. Sell from a key, or pass allowScriptSeller for a script you have checked.",
+    );
+}
+
+/**
  * Terms for an auction starting `now`: the price falls linearly over `minutes`,
  * and both vesting streams start when the auction ends. The seller can only
  * cancel a lock (recover what is unclaimed) a year after it fully vests.
@@ -249,7 +263,9 @@ export function newAuctionDatum(p: {
   raiseVestMinutes: number;
   fee: FeeConfig;
   now: number;
+  allowScriptSeller?: boolean;
 }): AuctionDatum {
+  checkSeller(p.seller, p.allowScriptSeller);
   const end = p.now + p.minutes * MINUTE;
   const vest = (m: number): Schedule => ({ start: end, end: end + m * MINUTE, recovery: end + m * MINUTE + RECOVERY_GRACE });
   return {
@@ -371,8 +387,10 @@ export function createParts(p: {
   seedUtxo: UTxO;
   settingsUtxo: UTxO;
   datum: AuctionDatum;
+  allowScriptSeller?: boolean;
 }): { parts: PartEntry[]; nft: string } {
   const { deployment: dep, datum: d } = p;
+  checkSeller(d.seller, p.allowScriptSeller);
   const script = deploymentScript(dep);
   const nft = nftNameFromRef(p.seedUtxo.input);
   const supply = d.lotSize * d.totalLots;

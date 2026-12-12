@@ -26,7 +26,7 @@ rules; nobody has to take them on trust.
 | **For** | Projects launching a token, DAOs selling treasury tokens for ada, and launchpads that want a sale engine with verifiable locks |
 | **Cardano stack** | cardano-init scaffold · one Aiken (Plutus V3) validator for spend and mint · ContractsLibrary linear vesting, Settings and claim builder · MeshJS 2 · Yaci DevKit devnet · Demeter for the hosted site's chain reads ([how the library is used](#how-contractslibrary-is-used)) |
 | **Network & license** | Live on preprod ([addresses and policy IDs](#live-on-preprod)) · web app hosted at [taper-wheat.vercel.app](https://taper-wheat.vercel.app) · [MIT License](LICENSE) |
-| **Verified results** | `43/43` Aiken tests (28 refusals, 9 property tests over random cases) · `8/8` attacks refused on a local devnet · `20/20` off-chain tests · a [security self-review](#security-self-review) whose two findings are fixed and redeployed · a full sale and a web-app buy on preprod on the fixed validator · five attacks on the live auction, refused by a preprod node, from the page · earlier, a partial claim and a Lace buy through the hosted site |
+| **Verified results** | `43/43` Aiken tests (28 refusals, 9 property tests over random cases) · `8/8` attacks refused on a local devnet · `21/21` off-chain tests · a [security self-review](#security-self-review) whose two findings are fixed and redeployed · a full sale and a web-app buy on preprod on the fixed validator · five attacks on the live auction, refused by a preprod node, from the page · earlier, a partial claim and a Lace buy through the hosted site |
 | **Honest scope** | Plain native tokens · pay-as-bid, with no refund down to a final price · one auction is one UTxO, so buys queue at about one per block · vesting schedules are the seller's choice, shown to buyers before they buy · every visitor to the hosted site shares one Demeter port |
 
 **[▶ Demo](https://youtu.be/UyZrNYmN9TA)** · **[Live app](https://taper-wheat.vercel.app)** · **[Verify it](#verify-it)** · **[A sale, step by step](#a-sale-with-taper)** · **[What it refuses](#what-the-validator-refuses)** · **[Results](#results)** · **[Traps we hit](#real-cardano-traps-we-hit-and-fixed)** · **[Specification](spec/taper.md)** · **[Pitch deck](pitch/taper-pitch.pdf)**
@@ -150,7 +150,7 @@ From 10 seconds to 6 minutes, the first two with nothing to install:
 4. **Run everything, devnet included (about 6 minutes; needs just, Node 20+, Aiken, Yaci DevKit and Docker).** [CI](https://github.com/fexx301/cardano-devx-2026/actions/workflows/ci.yml) runs the same on every push.
    ```bash
    just build && just test
-   # expected: 43 Aiken tests pass, 20 off-chain tests pass (13 of them on a fresh Yaci devnet), then "All tests passed"
+   # expected: 43 Aiken tests pass, 21 off-chain tests pass (13 of them on a fresh Yaci devnet), then "All tests passed"
    ```
 
 ## How it works
@@ -445,6 +445,16 @@ npx tsx src/cli.ts claim <txHash#index>         # claim what has vested
 - **Vesting schedules are the seller's choice.** Taper enforces the schedules in the
   auction datum, which the page shows before anyone buys, not a minimum length; a
   launchpad that wants minimums can require them in its own listing rules.
+- **Sell from a key, not from a library smart wallet.** Settle locks the raise in a vesting UTxO
+  whose beneficiary and locker are both the seller, and the library lets a script claim or recover
+  a lock only through a withdrawal keyed by that script. ContractsLibrary's smart wallet has no
+  withdrawal handler (its `else` fails), so a raise locked for it could never be claimed or
+  recovered. Anyone may settle, so the settler also builds the return output, and a plain output at
+  the wallet's address lacks the wallet NFT and datum the wallet needs to spend it. The validator
+  accepts any seller credential, so Taper's builders refuse a script seller unless the caller opts
+  in for a script it has checked (`checkSeller` in [`off-chain/src/taper.ts`](off-chain/src/taper.ts),
+  with a unit test). Found on 12 December while preparing a DAO treasury sale; a script seller is
+  untested here.
 - **Plain native tokens only**; CIP-113 programmable tokens are out of scope.
 - A buy is valid from the slot of the latest block, because the ledger refuses
   a start after its tip. On preprod the tip can trail the clock by up to a

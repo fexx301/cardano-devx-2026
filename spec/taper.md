@@ -202,6 +202,14 @@ price(t) = start_price                                   if t <= start_time
   padding in a raise lock is the seller's.
 - **Token behaviour.** Plain native tokens only; programmable (CIP-113) tokens
   are out of scope.
+- **The seller must be able to receive.** The validator accepts any seller
+  credential except the Taper and vesting scripts. The raise lock names the
+  seller as beneficiary and locker, and a script claims or recovers it only
+  through a withdrawal keyed by that script; the settler (anyone) builds the
+  return output. ContractsLibrary's smart wallet has no withdrawal handler and
+  spends only UTxOs holding its NFT and datum, so as a seller it would lose the
+  raise. The off-chain builders refuse script sellers unless the caller opts in
+  (`checkSeller`).
 - **Schedules are the seller's.** Taper enforces the buyer and raise schedules
   in the datum, not a minimum length: a seller may pick a short raise schedule,
   and buyers see it before they buy. A launchpad that wants minimums sets them
