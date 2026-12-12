@@ -568,6 +568,138 @@ async function refresh() {
   }
 }
 
+// ------------------------------------------------------------- try to break it
+
+// A test buyer's public address. The panel builds transactions from it and has a node run the validators; it
+// never signs or sends, so no key is involved. It holds a lock from an earlier one-lot buy of the open auction,
+// which the claim-inside attack needs.
+// Built with the chain provider as evaluator, so a preprod node, not this page, runs the validators.
+const nodeBuilder = new TxBuilder({ network, provider, evaluator: provider });
+const DEMO_BUYER = "addr_test1qqm7uywx6mu7yxgd4w4pzvqfx90u25scyaam44dvx2ykte3ckfedv4mfza4sy5u7f62327ejqkj4eune5hqj25zaarxqm9am8k";
+
+type Attempt = { title: string; gain: string; parts: () => Promise<PartEntry[] | string> };
+
+function attempts(a: Auction, now: number): Attempt[] {
+  const buyer = keyCredential(DEMO_BUYER);
+  const base = { deployment: dep!, auction: a, lots: 1n, buyer, now, clock: builder };
+  const honest = buyParts(base);
+  const d = a.datum;
+  return [
+    { title: "Honest buy of 1 lot", gain: "Nothing: this is the control", parts: async () => honest.parts },
+    { title: "Pay 1 lovelace less than the curve price", gain: "Tokens below the market price", parts: async () => buyParts({ ...base, overridePayment: honest.cost - 1n }).parts },
+    { title: "Lock the tokens for someone else", gain: "A launchpad keeps buyers' tokens", parts: async () => buyParts({ ...base, overrideLockBeneficiary: d.seller }).parts },
+    { title: "Take the tokens unlocked", gain: "Sell on day one", parts: async () => buyParts({ ...base, liquidTo: DEMO_BUYER }).parts },
+    {
+      title: "Claim an earlier, identical lock inside the buy",
+      gain: "The new lock doubles as the old one's remainder, freeing the old tokens",
+      parts: async () => {
+        const earlier = (await provider.fetchAddressUTxOs(dep!.vestingAddress)).find((u) => {
+          try {
+            const l = lockDatumFromCbor(u.output.plutusData!);
+            const v = l.vesting[0];
+            return l.beneficiary.hash === buyer.hash && l.locker.hash === buyer.hash && l.vesting.length === 1 &&
+              v.policyId === d.tokenPolicy && v.assetName === d.tokenName && v.total === d.lotSize &&
+              l.startTime === d.buyerVesting.start && l.endTime === d.buyerVesting.end && l.recoveryTime === d.buyerVesting.recovery;
+          } catch {
+            return false;
+          }
+        });
+        if (!earlier) return "the test buyer holds no earlier lock with the same terms";
+        const claim = claimParts({ vestingUtxo: earlier, datum: lockDatumFromCbor(earlier.output.plutusData!), validFrom: now, minUtxoLovelace: MIN_LOCK_LOVELACE });
+        return [...honest.parts, claim[0], claim[2]];
+      },
+    },
+    {
+      title: "Settle now, before the end, with lots unsold",
+      gain: "The seller dumps the unsold supply",
+      parts: async () => settleParts({ deployment: dep!, auction: a, now, clock: builder, sellerAddress: credentialAddress(d.seller) }).parts,
+    },
+  ];
+}
+
+// The node's evaluator says only that a script failed. Re-running the refused transaction with Mesh's local
+// evaluator names the script, which is how the page can say it was the Taper validator.
+async function failingScript(x: Attempt): Promise<string> {
+  try {
+    await builder.build((await x.parts()) as PartEntry[], { payer: DEMO_BUYER });
+    return "the local re-run passed, so the failing script is unknown";
+  } catch (e) {
+    const failures = ((e as { details?: { failures?: { message?: string }[] } }).details?.failures ?? []).map((f) => f.message?.match(/script: ([0-9a-f]{56})/)?.[1]);
+    const hash = failures.find(Boolean);
+    if (!hash) return "script unknown";
+    return hash === dep!.taperHash ? `the Taper validator (${hash.slice(0, 8)}…) failed` : `script ${hash.slice(0, 8)}… failed`;
+  }
+}
+
+// The same test as the devnet suite's refused(): the validator, not the builder, must be what says no.
+const scriptRefusal = (m: string) => /script|evaluat|validator|plutus|redeemer/i.test(m) && !/insufficient|not enough|balance|collateral/i.test(m);
+
+function verdictCell(kind: "ok" | "no" | "wait", text: string, why = "") {
+  return `<span class="verdict ${kind === "wait" ? "" : kind}">${esc(text)}</span>${why ? `<span class="why">${esc(why)}</span>` : ""}`;
+}
+
+function renderAttackRows(rows: { title: string; gain: string; cell: string }[]) {
+  $("attacks").innerHTML =
+    `<tr><th>Attempt</th><th class="gain">What it would win</th><th>Result</th></tr>` +
+    rows.map((r) => `<tr><td>${esc(r.title)}</td><td class="gain muted">${esc(r.gain)}</td><td>${r.cell}</td></tr>`).join("");
+}
+
+let attacking = false;
+async function runAttacks() {
+  if (attacking || !dep) return;
+  const now0 = Date.now();
+  const a = auctions.find((x) => stateOf(x, now0) === "live");
+  if (!a) return renderAttackRows([{ title: "No live auction to attack right now", gain: "", cell: "" }]);
+  attacking = true;
+  $<HTMLButtonElement>("attack-run").disabled = true;
+  try {
+    const now = await chainNow(provider, builder);
+    const list = attempts(a, now);
+    const cells = list.map(() => verdictCell("wait", "waiting"));
+    const show = () => renderAttackRows(list.map((x, i) => ({ title: x.title, gain: x.gain, cell: cells[i] })));
+    show();
+    const build = async (x: Attempt): Promise<{ ok: boolean; message: string }> => {
+      const parts = await x.parts();
+      if (typeof parts === "string") return { ok: false, message: `skip:${parts}` };
+      try {
+        const built = await nodeBuilder.build(parts, { payer: DEMO_BUYER });
+        return { ok: true, message: `fee ${ada(BigInt(built.fee ?? 0))}` };
+      } catch (e) {
+        return { ok: false, message: `${e instanceof Error ? e.message : String(e)} ${JSON.stringify((e as { details?: unknown }).details ?? "")}` };
+      }
+    };
+    cells[0] = verdictCell("wait", "building…");
+    show();
+    const control = await build(list[0]);
+    if (!control.ok) {
+      cells[0] = verdictCell("no", "couldn't build", control.message.replace(/^skip:/, "").slice(0, 160));
+      for (let i = 1; i < list.length; i++) cells[i] = verdictCell("wait", "not run", "the honest buy must pass first");
+      return show();
+    }
+    cells[0] = verdictCell("ok", "accepted", `built, not sent (${control.message})`);
+    for (let i = 1; i < list.length; i++) {
+      cells[i] = verdictCell("wait", "building…");
+      show();
+      const r = await build(list[i]);
+      if (r.message.startsWith("skip:")) cells[i] = verdictCell("wait", "not run", r.message.slice(5));
+      else if (r.ok) cells[i] = verdictCell("ok", "accepted", "this should not happen; please report it");
+      else if (scriptRefusal(r.message)) cells[i] = verdictCell("no", "refused", `by a preprod node; ${await failingScript(list[i])}`);
+      else cells[i] = verdictCell("wait", "couldn't build", r.message.slice(0, 160));
+    }
+    show();
+  } catch (e) {
+    status(`The attack run stopped: ${e instanceof Error ? e.message : e}`, "error");
+  } finally {
+    attacking = false;
+    $<HTMLButtonElement>("attack-run").disabled = false;
+  }
+}
+
+$("attack-run").addEventListener("click", () => void runAttacks());
+renderAttackRows([
+  { title: "Honest buy of 1 lot, then five attacks on the same auction", gain: "", cell: verdictCell("wait", "press Run") },
+]);
+
 $("network").textContent = network;
 renderWallet();
 updatePreview();

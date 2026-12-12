@@ -27,6 +27,13 @@
         <div id="auctions"><div class="skeleton" role="img" aria-label="Loading auctions"></div></div>
       </section>
 
+      <section aria-labelledby="h-attacks">
+        <h2 id="h-attacks">Try to break it</h2>
+        <p class="muted">Each attempt below is built as a real transaction against the live auction, from a test buyer's public address, and a preprod node runs the scripts on it. Nothing is signed or sent. The honest buy is built first in the same state, so a refusal means a script said no, not that the build broke; the page then re-runs each refused attempt in your browser to name the script that failed.</p>
+        <table id="attacks" class="attacks"></table>
+        <button type="button" id="attack-run" class="ghost">Run the attacks</button>
+      </section>
+
       <section aria-labelledby="h-locks">
         <h2 id="h-locks">Your vesting locks <span class="count" id="n-locks"></span></h2>
         <div id="locks"><p class="muted">Connect a wallet to see tokens you bought and raises you're owed.</p></div>

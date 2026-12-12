@@ -92,3 +92,13 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px
 footer nav { margin-top: 6px; }
 @media (max-width: 720px) { .auction, .preview { grid-template-columns: 1fr; } }
 @media (max-width: 520px) { dl { grid-template-columns: 1fr; gap: 0; } dd { margin-bottom: 8px; } }
+
+.attacks { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin: 4px 0 14px; font-size: 14px; }
+.attacks th, .attacks td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.attacks tr:last-child td { border-bottom: 0; }
+.attacks th { font: 600 12px var(--mono); text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.attacks .verdict { white-space: nowrap; font-weight: 600; }
+.attacks .verdict.ok { color: var(--ok); }
+.attacks .verdict.no { color: var(--accent); }
+.attacks .why { display: block; font: 12px var(--mono); color: var(--muted); font-weight: 400; white-space: normal; word-break: break-word; margin-top: 2px; }
+@media (max-width: 720px) { .attacks .gain { display: none; } }

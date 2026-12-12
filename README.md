@@ -26,7 +26,7 @@ rules; nobody has to take them on trust.
 | **For** | Projects launching a token, DAOs selling treasury tokens for ada, and launchpads that want a sale engine with verifiable locks |
 | **Cardano stack** | cardano-init scaffold · one Aiken (Plutus V3) validator for spend and mint · ContractsLibrary linear vesting, Settings and claim builder · MeshJS 2 · Yaci DevKit devnet · Demeter for the hosted site's chain reads ([how the library is used](#how-contractslibrary-is-used)) |
 | **Network & license** | Live on preprod ([addresses and policy IDs](#live-on-preprod)) · web app hosted at [taper-wheat.vercel.app](https://taper-wheat.vercel.app) · [MIT License](LICENSE) |
-| **Verified results** | `36/36` Aiken tests (28 refusals) · `8/8` attacks refused on a local devnet · `20/20` off-chain tests · a [security self-review](#security-self-review) whose two findings are fixed and redeployed · a full sale and a web-app buy on preprod on the fixed validator · earlier, a partial claim and a Lace buy through the hosted site |
+| **Verified results** | `36/36` Aiken tests (28 refusals) · `8/8` attacks refused on a local devnet · `20/20` off-chain tests · a [security self-review](#security-self-review) whose two findings are fixed and redeployed · a full sale and a web-app buy on preprod on the fixed validator · five attacks on the live auction, refused by a preprod node, from the page · earlier, a partial claim and a Lace buy through the hosted site |
 | **Honest scope** | Plain native tokens · pay-as-bid, with no refund down to a final price · one auction is one UTxO, so buys queue at about one per block · vesting schedules are the seller's choice, shown to buyers before they buy · every visitor to the hosted site shares one Demeter port |
 
 **[▶ Demo](https://youtu.be/UyZrNYmN9TA)** · **[Live app](https://taper-wheat.vercel.app)** · **[Verify it](#verify-it)** · **[A sale, step by step](#a-sale-with-taper)** · **[What it refuses](#what-the-validator-refuses)** · **[Results](#results)** · **[Traps we hit](#real-cardano-traps-we-hit-and-fixed)** · **[Specification](spec/taper.md)** · **[Pitch deck](pitch/taper-pitch.pdf)**
@@ -95,7 +95,7 @@ are in the [next table](#requirements-and-where-each-one-is).
 | Technical execution | One validator for spend and mint; price at the validity lower bound; one Taper input and no vesting input per transaction against double satisfaction; builders take the start time from the chain tip ([how it works](#how-it-works), [traps we hit](#real-cardano-traps-we-hit-and-fixed)) |
 | Innovation | Price discovery and enforced vesting in one sale. ContractsLibrary lists auctions as unbuilt ([#13](https://github.com/input-output-hk/contracts-library/issues/13)); Taper builds one from the library's own pieces |
 | Completion | A full sale on preprod on the fixed validator and a buy from the web app's own button; on the first validator, every step from the web app and a Lace buy through the hosted site; `just build` and `just test` green ([results](#results), [verify it](#verify-it)) |
-| Security | 28 Aiken refusal tests, 2 property tests, 8 devnet attacks, two mutation checks and a threat model; a self-review found two holes, both fixed, tested and redeployed ([self-review](#security-self-review), [what it refuses](#what-the-validator-refuses), [spec §8](spec/taper.md#8-threat-model)) |
+| Security | 28 Aiken refusal tests, 2 property tests, 8 devnet attacks, five attacks anyone can run against the live auction from the page, two mutation checks and a threat model; a self-review found two holes, both fixed, tested and redeployed ([self-review](#security-self-review), [what it refuses](#what-the-validator-refuses), [spec §8](spec/taper.md#8-threat-model)) |
 | Tools | First commit from cardano-init; ContractsLibrary's vesting, Settings, claim builder and NFT naming, each load-bearing; a library bug reported upstream ([how the library is used](#how-contractslibrary-is-used), [#139](https://github.com/input-output-hk/contracts-library/issues/139)) |
 
 ## Requirements, and where each one is
@@ -126,7 +126,10 @@ From 10 seconds to 6 minutes, the first two with nothing to install:
    50 ada falling to 5 ada, tokens vest over 7 days and the raise over 30 days
    ([create tx](https://preprod.cardanoscan.io/transaction/c3c2f7e23594e184a98f7b968016d21c094e77b76e80f43245d073a83adafad1)). Connect a CIP-30 wallet such as Lace, set to preprod,
    with test ada from the [faucet](https://docs.cardano.org/cardano-testnets/tools/faucet),
-   and buy a lot or start your own auction. The page reads the chain through a Demeter port
+   and buy a lot or start your own auction. With no wallet at all, press **Run the attacks**
+   under *Try to break it*: the page builds an honest buy and five attacks against the live
+   auction from a test buyer's public address, a preprod node runs the scripts, and each
+   attack comes back refused by the Taper validator. Nothing is signed or sent. The page reads the chain through a Demeter port
    from the hackathon's credits, by way of a server function ([`api/chain.ts`](api/chain.ts))
    that keeps the key off the browser. Every visitor shares that port; if the page can't read
    the chain, run it locally.
