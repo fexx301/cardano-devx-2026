@@ -26,7 +26,7 @@ rules; nobody has to take them on trust.
 | **For** | Projects launching a token, DAOs selling treasury tokens for ada, and launchpads that want a sale engine with verifiable locks |
 | **Cardano stack** | cardano-init scaffold · one Aiken (Plutus V3) validator for spend and mint · ContractsLibrary linear vesting, Settings and claim builder · MeshJS 2 · Yaci DevKit devnet · Demeter for the hosted site's chain reads ([how the library is used](#how-contractslibrary-is-used)) |
 | **Network & license** | Live on preprod ([addresses and policy IDs](#live-on-preprod)) · web app hosted at [taper-wheat.vercel.app](https://taper-wheat.vercel.app) · [MIT License](LICENSE) |
-| **Verified results** | `43/43` Aiken tests (28 refusals, 9 property tests over random cases) · `8/8` attacks refused on a local devnet · `21/21` off-chain tests · a [security self-review](#security-self-review) whose two findings are fixed and redeployed · a full sale and a web-app buy on preprod on the fixed validator · five attacks on the live auction, refused by a preprod node, from the page · earlier, a partial claim and a Lace buy through the hosted site |
+| **Verified results** | `43/43` Aiken tests (28 refusals, 9 property tests over random cases) · `8/8` attacks refused on a local devnet · `24/24` off-chain tests · a [security self-review](#security-self-review) whose two findings are fixed and redeployed · a full sale, a web-app buy and a 2-of-3 multisig treasury's sale on preprod on the fixed validator · five attacks on the live auction, refused by a preprod node, from the page · earlier, a partial claim and a Lace buy through the hosted site |
 | **Honest scope** | Plain native tokens · pay-as-bid, with no refund down to a final price · one auction is one UTxO, so buys queue at about one per block · vesting schedules are the seller's choice, shown to buyers before they buy · every visitor to the hosted site shares one Demeter port |
 
 **[▶ Demo](https://youtu.be/UyZrNYmN9TA)** · **[Live app](https://taper-wheat.vercel.app)** · **[Verify it](#verify-it)** · **[A sale, step by step](#a-sale-with-taper)** · **[What it refuses](#what-the-validator-refuses)** · **[Results](#results)** · **[Traps we hit](#real-cardano-traps-we-hit-and-fixed)** · **[Specification](spec/taper.md)** · **[Pitch deck](pitch/taper-pitch.pdf)**
@@ -69,8 +69,9 @@ checked in the same transaction that creates them.
    the fee to the address fixed at creation, and unsold tokens back. If nothing sold, the seller
    gets everything back ([on preprod](https://preprod.cardanoscan.io/transaction/ff2e6e68b8833ab664990e75cf92cbf3cec5c784afe133775120ad1aa7a49c82)).
 4. **Built from ContractsLibrary's pieces.** Linear vesting for every lock, Settings for a fee
-   capped at 5%, the claim builder for both sides. Building on it turned up two issues, both
-   reported upstream ([#139](https://github.com/input-output-hk/contracts-library/issues/139), [#140](https://github.com/input-output-hk/contracts-library/issues/140)).
+   capped at 5%, the claim builder for both sides, and its script authorization for a multisig
+   treasury that sells and claims its raise. Building on it turned up three issues, all reported
+   upstream ([#139](https://github.com/input-output-hk/contracts-library/issues/139), [#140](https://github.com/input-output-hk/contracts-library/issues/140), [#149](https://github.com/input-output-hk/contracts-library/issues/149)).
 
 ## A sale with Taper
 
@@ -96,7 +97,7 @@ are in the [next table](#requirements-and-where-each-one-is).
 | Innovation | Price discovery and enforced vesting in one sale. ContractsLibrary lists auctions as unbuilt ([#13](https://github.com/input-output-hk/contracts-library/issues/13)); Taper builds one from the library's own pieces |
 | Completion | A full sale on preprod on the fixed validator and a buy from the web app's own button; on the first validator, every step from the web app and a Lace buy through the hosted site; `just build` and `just test` green ([results](#results), [verify it](#verify-it)) |
 | Security | 28 Aiken refusal tests, 9 property tests over random cases (5 of them refusals), 8 devnet attacks, five attacks anyone can run against the live auction from the page, two mutation checks and a threat model; a self-review found two holes, both fixed, tested and redeployed ([self-review](#security-self-review), [what it refuses](#what-the-validator-refuses), [spec §8](spec/taper.md#8-threat-model)) |
-| Tools | First commit from cardano-init; ContractsLibrary's vesting, Settings, claim builder and NFT naming, each load-bearing; a library bug reported upstream ([how the library is used](#how-contractslibrary-is-used), [#139](https://github.com/input-output-hk/contracts-library/issues/139)) |
+| Tools | First commit from cardano-init; ContractsLibrary's vesting, Settings, claim builder and NFT naming, each load-bearing; three library issues reported upstream ([how the library is used](#how-contractslibrary-is-used), [#139](https://github.com/input-output-hk/contracts-library/issues/139), [#140](https://github.com/input-output-hk/contracts-library/issues/140), [#149](https://github.com/input-output-hk/contracts-library/issues/149)) |
 
 ## Requirements, and where each one is
 
@@ -150,7 +151,7 @@ From 10 seconds to 6 minutes, the first two with nothing to install:
 4. **Run everything, devnet included (about 6 minutes; needs just, Node 20+, Aiken, Yaci DevKit and Docker).** [CI](https://github.com/fexx301/cardano-devx-2026/actions/workflows/ci.yml) runs the same on every push.
    ```bash
    just build && just test
-   # expected: 43 Aiken tests pass, 21 off-chain tests pass (13 of them on a fresh Yaci devnet), then "All tests passed"
+   # expected: 43 Aiken tests pass, 24 off-chain tests pass (16 of them on a fresh Yaci devnet), then "All tests passed"
    ```
 
 ## How it works
@@ -260,7 +261,7 @@ with identical terms could share a lock.
 | Library piece | Where | What breaks without it |
 |---|---|---|
 | Linear vesting (`VestingDatum`, Aiken types) | Buy and Settle check the exact lock datum | Taper would have to ship and audit its own lock contract, and buyers would have to trust a new one |
-| Vesting off-chain (`vestingScript`, `vestingDatumToData`, `claimParts`) | buyer and raise locks; both claims | Lock outputs and claims would be hand-built, with no shared encoding |
+| Vesting off-chain (`vestingScript`, `vestingDatumToData`, `claimParts`) | buyer and raise locks; both claims, and a multisig treasury's claim through its withdraw-0 (`authorizer`) | Lock outputs and claims would be hand-built, with no shared encoding |
 | Settings (`get_settings_datum`, `launchParts`) | Create reads the fee; deploy launches the instance | The fee would be a hard-coded parameter, or a datum a seller could fake |
 | DAO utility `token_name_from_ref` | auction NFT name from the seed UTxO | One-shot NFT naming would be reimplemented |
 
@@ -289,8 +290,9 @@ On the current validator (`f4d7311d…`):
 | The self-review's attack | Between the two buys, a buy that also claims the buyer's first lock, built on preprod: refused in script evaluation by the Taper script (`Spend[0] failed`); built only, never submitted | the devnet test of the same attack, in [`taper.integration.test.ts`](off-chain/src/taper.integration.test.ts) |
 | No-sale settle | 5 lots, nothing bought: supply and deposit back to the seller; no fee and no raise lock; the auction token burned | [`5becd4f1…f442`](https://preprod.cardanoscan.io/transaction/5becd4f1be0bdf487dbc6261fb332f925697afb1c22ea078ddba334c85fdf442), [`ff2e6e68…9c82`](https://preprod.cardanoscan.io/transaction/ff2e6e68b8833ab664990e75cf92cbf3cec5c784afe133775120ad1aa7a49c82) |
 | Web-app buy | 1 lot of the judges' auction from the page's own Buy button, with a test wallet, reading and submitting through Demeter: 49.883109 ada paid; 1,000 TAPER locked for the buyer's key, with no stake part | [`f17b7dcc…fdd6`](https://preprod.cardanoscan.io/transaction/f17b7dcc213f2420fadb893ccf791d0c66d7033e5735b1ea2c9d12774eb0fdd6) |
+| 2-of-3 treasury sale | A native multisig treasury (any 2 of 3 keys) sold 1,000 DAOT. Two members signed the listing, which also registered the treasury's stake credential; a buyer bought 2 lots and settled; then one transaction, signed by two members, claimed the 18.566786 ada raise through the treasury's withdraw-0 and swept the 800 unsold DAOT and the deposit back into the treasury | create [`10ce5835…248a`](https://preprod.cardanoscan.io/transaction/10ce5835b2b6f93bafb0c233f3b37a059a676ed0941548ff544a2cef881f248a), settle [`faf3df76…9aae`](https://preprod.cardanoscan.io/transaction/faf3df76d7c6a6eef3b9983456a9966e07449c66c5f93894a207d88cacfe9aae), claim [`10466941…f363`](https://preprod.cardanoscan.io/transaction/1046694109a90c7acf7015a44b599fc8b4437e9040337aa4d142501647e6f363) |
 | Judges' auction | 100 lots of 1,000 TAPER, 50 ada falling to 5 ada until about 12:00 UTC on 20 Dec 2026; tokens vest over 7 days, the raise over 30 | [`c3c2f7e2…fad1`](https://preprod.cardanoscan.io/transaction/c3c2f7e23594e184a98f7b968016d21c094e77b76e80f43245d073a83adafad1) |
-| Devnet attacks | On a fresh Yaci devnet, 8 attacks fail in script evaluation while the honest transaction passes in the same state | [`taper.integration.test.ts`](off-chain/src/taper.integration.test.ts) |
+| Devnet attacks | On a fresh Yaci devnet, 8 attacks fail in script evaluation while the honest transaction passes in the same state; the same suite runs the 2-of-3 treasury sale end to end | [`taper.integration.test.ts`](off-chain/src/taper.integration.test.ts) |
 | Validator tests | 43 Aiken tests: 28 refusals, 6 happy paths, 9 property tests over 100 random cases each; mutation checks back the double-satisfaction, claim-inside, payment and settle-timing rules | [`rules.test.ak`](on-chain/lib/taper/rules.test.ak) |
 
 #### The complete sale
@@ -445,18 +447,18 @@ npx tsx src/cli.ts claim <txHash#index>         # claim what has vested
 - **Vesting schedules are the seller's choice.** Taper enforces the schedules in the
   auction datum, which the page shows before anyone buys, not a minimum length; a
   launchpad that wants minimums can require them in its own listing rules.
-- **Sell from a key, not from a library smart wallet.** Settle locks the raise in a vesting UTxO
-  whose beneficiary and locker are both the seller, and the library lets a script claim or recover
-  a lock only through a withdrawal keyed by that script. In ContractsLibrary v0.2.0 the smart
-  wallet's own validator has only spend and mint handlers (its `else` fails), so a raise locked for
-  it could never be claimed or recovered. Its delegate withdraw-0 scripts can be invoked, but they
-  have no spend handler, so with a delegate as the seller the return output (deposit and unsold
-  tokens) would be stranded instead. Anyone may settle, so the settler also builds that return
-  output. The validator
-  accepts any seller credential, so Taper's builders refuse a script seller unless the caller opts
-  in for a script it has checked (`checkSeller` in [`off-chain/src/taper.ts`](off-chain/src/taper.ts),
-  with a unit test). Found on 12 December while preparing a DAO treasury sale; a script seller is
-  untested here.
+- **Sell from a key or a native multisig, not from a library smart wallet.** Settle locks the
+  raise in a vesting UTxO whose beneficiary and locker are both the seller, and the library lets a
+  script claim or recover a lock only through a withdrawal keyed by that script. In
+  ContractsLibrary v0.2.0 the smart wallet's own validator has only spend and mint handlers (its
+  `else` fails), so a raise locked for it could never be claimed or recovered. Its delegate
+  withdraw-0 scripts can be invoked, but they have no spend handler, so with a delegate as the
+  seller the return output (deposit and unsold tokens) would be stranded instead. Reported as
+  [contracts-library#149](https://github.com/input-output-hk/contracts-library/issues/149). A native multisig works: once its stake credential is
+  registered it can be invoked by a withdraw-0, and it spends its own outputs, as the
+  [2-of-3 treasury sale](#results) on preprod and its devnet test show. The validator accepts any
+  seller credential, so Taper's builders refuse a script seller unless the caller opts in
+  (`allowScriptSeller`, checked by `checkSeller` in [`off-chain/src/taper.ts`](off-chain/src/taper.ts)).
 - **Plain native tokens only**; CIP-113 programmable tokens are out of scope.
 - A buy is valid from the slot of the latest block, because the ledger refuses
   a start after its tip. On preprod the tip can trail the clock by up to a

@@ -208,8 +208,10 @@ price(t) = start_price                                   if t <= start_time
   through a withdrawal keyed by that script; the settler (anyone) builds the
   return output. ContractsLibrary's smart-wallet validator cannot be invoked by
   a withdrawal, so as a seller it would lose the raise; its delegate withdraw-0
-  scripts have no spend handler, so as a seller one would lose the return. The off-chain builders refuse script sellers unless the caller opts in
-  (`checkSeller`).
+  scripts have no spend handler, so as a seller one would lose the return
+  (contracts-library#149). A native multisig works once its stake credential
+  is registered (a devnet test and a preprod sale). The off-chain builders
+  refuse script sellers unless the caller opts in (`checkSeller`).
 - **Schedules are the seller's.** Taper enforces the buyer and raise schedules
   in the datum, not a minimum length: a seller may pick a short raise schedule,
   and buyers see it before they buy. A launchpad that wants minimums sets them
