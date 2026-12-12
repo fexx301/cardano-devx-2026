@@ -102,7 +102,7 @@ describe("seller credential", () => {
   // A library smart wallet could never claim its raise lock: a script claims through a withdrawal, and its validator has no withdraw handler.
   it("refuses a script seller unless the caller opts in", () => {
     const script = { kind: "script" as const, hash: "ab".repeat(28) };
-    expect(() => checkSeller(script)).toThrow(/smart wallet/);
+    expect(() => checkSeller(script)).toThrow(/smart-wallet validator/);
     expect(() => checkSeller(script, true)).not.toThrow();
     expect(() => checkSeller(d.seller)).not.toThrow();
   });
